@@ -1,0 +1,12 @@
+{
+  "name": "progress-band",
+  "description": "Claude Code mod: live progress bars above the prompt.",
+  "owner": { "name": "nivp" },
+  "plugins": [
+    {
+      "name": "progress-band",
+      "source": "./",
+      "description": "Live progress bars above the prompt for downloads, tqdm jobs and long tasks, with a skill that teaches Claude to use them."
+    }
+  ]
+}

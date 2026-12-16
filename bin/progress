@@ -1,0 +1,426 @@
+#!/usr/bin/env python3
+"""progress: feed progress-band. State lives in <agent config dir>/progress/<id>.json, where the
+agent (claude, codex, gemini, opencode, cursor, pi) is auto-detected; see `progress where`.
+
+  progress set ID LABEL [--value N] [--max M] [--text T]   create/update a bar (omit --value = spinner)
+  progress done ID [LABEL]                                 mark finished (bar lingers ~20s)
+  progress fail ID [LABEL]                                 mark failed
+  progress rm ID                                           remove immediately
+  progress watch ID LABEL PATH TOTAL_BYTES [--pid PID]     poll a path's size (file or dir) against a
+                                                           total; ends when full or PID exits
+  progress run ID LABEL -- CMD...                          run CMD, scrape tqdm / "NN%" / "a/b" output
+                                                           (+ tqdm's rate) into the bar, pass output through, keep exit code
+  progress view [--once]                                   live bars in this terminal (all agents); run it in a
+                                                           split pane for harnesses with no native renderer
+  progress where                                           show the detected agent and state directory
+  progress install [AGENT...|all] [--project]              link skill/renderer/helper into each agent's folders
+
+Env: PROGRESS_BAND_AGENT=<name> forces the agent, PROGRESS_BAND_DIR=<dir> forces the directory.
+"""
+import functools, json, os, re, shutil, subprocess, sys, time
+
+HOME = os.path.expanduser("~")
+SAFE = re.compile(r"[^A-Za-z0-9_.-]")
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+SHARED = os.path.join(HOME, ".progress-band")  # used when no agent is detected
+
+DONE_LINGER_S = 20
+STALE_RUNNING_S = 30 * 60
+
+
+def _xdg():
+    return os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+
+
+# name -> (config dir, process names that identify it, env vars that betray it)
+AGENTS = {
+    "claude": (lambda: os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude"),
+               {"claude", "claude-code"}, ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")),
+    "codex": (lambda: os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex"),
+              {"codex"}, ("CODEX_THREAD_ID", "CODEX_SANDBOX", "CODEX_CI", "CODEX_MANAGED_BY_NPM")),
+    "gemini": (lambda: os.path.join(HOME, ".gemini"),
+               {"gemini"}, ("GEMINI_CLI",)),
+    "opencode": (lambda: os.path.join(_xdg(), "opencode"),
+                 {"opencode"}, ("OPENCODE", "OPENCODE_PID")),
+    "cursor": (lambda: os.path.join(HOME, ".cursor"),
+               {"cursor-agent", "cursor"}, ("CURSOR_AGENT",)),
+    "pi": (lambda: os.environ.get("PI_CODING_AGENT_DIR") or os.path.join(HOME, ".pi", "agent"),
+           {"pi"}, ("PI_CODING_AGENT", "PI_CODING_AGENT_DIR")),
+}
+RUNTIMES = {"node", "nodejs", "bun", "deno", "tsx"}
+BY_PROC = {p: n for n, (_, procs, _) in AGENTS.items() for p in procs}
+
+
+def _proc(pid):
+    """(ppid, [comm, argv0, argv1]) for pid, or None. /proc first, ps as fallback (macOS)."""
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            st = f.read()
+        ppid = int(st[st.rindex(")") + 2:].split()[1])
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            argv = f.read().split(b"\0")[:2]
+        with open(f"/proc/{pid}/comm") as f:
+            comm = f.read().strip()
+        return ppid, [comm] + [a.decode("utf-8", "replace") for a in argv]
+    except (OSError, ValueError):
+        pass
+    try:
+        out = subprocess.run(["ps", "-o", "ppid=,comm=,command=", "-p", str(pid)],
+                             capture_output=True, text=True, timeout=2).stdout.split(None, 2)
+        if len(out) < 2:
+            return None
+        cmd = out[2].split() if len(out) > 2 else []
+        return int(out[0]), [out[1]] + cmd[:2]
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def _agent_of(names):
+    """Agent for a process, given [comm, argv0, argv1]."""
+    base = lambda s: re.sub(r"\.(m?js|exe)$", "", os.path.basename(s or ""))
+    comm, a0, a1 = (names + ["", "", ""])[:3]
+    for cand in (comm, base(a0)):
+        if cand in BY_PROC:
+            return BY_PROC[cand]
+    if base(a0) in RUNTIMES and base(a1) in BY_PROC:  # `node /path/to/bin/pi`
+        return BY_PROC[base(a1)]
+    # bundled apps run as `.../cursor-agent/versions/<v>/node index.js`: the name is a path component
+    for a in (a0, a1):
+        if "cursor-agent" in a.split(os.sep):
+            return "cursor"
+    return None
+
+
+def detect_agent():
+    """Which agent harness is running us? Explicit override, then nearest ancestor process,
+    then well-known env vars. None if unknown."""
+    forced = os.environ.get("PROGRESS_BAND_AGENT")
+    if forced in AGENTS:
+        return forced
+    pid, hops = os.getppid(), 0
+    while pid > 1 and hops < 40:
+        info = _proc(pid)
+        if not info:
+            break
+        pid, names = info
+        hops += 1
+        hit = _agent_of(names)
+        if hit:
+            return hit
+    for name, (_, _, envs) in AGENTS.items():
+        if any(os.environ.get(e) for e in envs):
+            return name
+    return None
+
+
+@functools.lru_cache(maxsize=None)
+def state_dir(agent=None):
+    """Where this agent's progress files live: <agent config dir>/progress."""
+    explicit = os.environ.get("PROGRESS_BAND_DIR")
+    if explicit:
+        return explicit
+    agent = agent or detect_agent()
+    return os.path.join(AGENTS[agent][0](), "progress") if agent else SHARED
+
+
+def all_dirs():
+    return [os.path.join(c(), "progress") for c, _, _ in AGENTS.values()] + [SHARED]
+
+
+def path(i):
+    return os.path.join(state_dir(), SAFE.sub("_", i) + ".json")
+
+
+def write(i, **kw):
+    os.makedirs(state_dir(), exist_ok=True)
+    p = path(i)
+    old = {}
+    try:
+        old = json.load(open(p))
+    except Exception:
+        pass
+    old.update(id=i, updated=time.time(), **kw)
+    old.setdefault("label", i)
+    old.setdefault("status", "running")
+    tmp = p + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(old, f)
+    os.replace(tmp, p)
+
+
+def size(p):
+    if os.path.isfile(p):
+        return os.path.getsize(p)
+    n = 0
+    for r, _, fs in os.walk(p):
+        for f in fs:
+            try:
+                n += os.path.getsize(os.path.join(r, f))
+            except OSError:
+                pass
+    return n
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def gb(n):
+    return f"{n/1e9:.1f} GB"
+
+
+def opt(args, name):
+    if name in args:
+        i = args.index(name)
+        v = args[i + 1]
+        del args[i:i + 2]
+        return v
+
+
+def load_tasks(dirs):
+    """Visible tasks across dirs: running ones not stale, finished ones still lingering."""
+    now, found, seen = time.time(), [], set()
+    for d in dirs:
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        for n in names:
+            if not n.endswith(".json"):
+                continue
+            try:
+                with open(os.path.join(d, n)) as f:
+                    t = json.load(f)
+                age = now - t["updated"]
+            except Exception:
+                continue  # half-written or malformed
+            if age > (STALE_RUNNING_S if t.get("status") == "running" else DONE_LINGER_S):
+                continue
+            if (d, t["id"]) not in seen:
+                seen.add((d, t["id"]))
+                found.append(t)
+    return sorted(found, key=lambda t: t["id"])
+
+
+def render(tasks, width, spin):
+    lines = []
+    for t in tasks[:8]:
+        st = t.get("status", "running")
+        label = t.get("label", t["id"]) + {"done": " \u2713", "failed": " \u2717 failed"}.get(st, "")
+        color = {"done": "32", "failed": "31"}.get(st, "36")
+        v, m = t.get("value"), t.get("max")
+        if st == "done" or (st == "failed" and v is None):
+            v, m = (m or 1), (m or 1)
+        text = t.get("valueText") if st == "running" else None
+        bw = max(10, min(40, width - len(label) - len(text or "") - 8))
+        if v is None or not m:
+            pos = spin % (bw - 3)
+            bar = "\u2591" * pos + "\u2588\u2588\u2588" + "\u2591" * (bw - 3 - pos)
+            pct = ""
+        else:
+            f = max(0.0, min(1.0, v / m))
+            n = int(round(f * bw))
+            bar = "\u2588" * n + "\u2591" * (bw - n)
+            pct = f" {int(f * 100):3d}%"
+        lines.append(f"{label} \x1b[{color}m{bar}\x1b[0m{pct}" + (f" \x1b[2m{text}\x1b[0m" if text else ""))
+    if len(tasks) > 8:
+        lines.append(f"\x1b[2m+{len(tasks) - 8} more tasks\x1b[0m")
+    return lines
+
+
+def view(once):
+    spin = 0
+    try:
+        while True:
+            tasks = load_tasks(all_dirs() if not os.environ.get("PROGRESS_BAND_DIR")
+                               else [os.environ["PROGRESS_BAND_DIR"]])
+            lines = render(tasks, shutil.get_terminal_size((80, 24)).columns, spin) or ["\x1b[2mno active tasks\x1b[0m"]
+            if once:
+                print("\n".join(lines))
+                return 0
+            sys.stdout.write("\x1b[H\x1b[J" + "\n".join(lines) + "\n")
+            sys.stdout.flush()
+            spin += 1
+            time.sleep(0.5)
+    except KeyboardInterrupt:
+        return 0
+
+
+def _link(src, dst):
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    if os.path.islink(dst) and os.path.realpath(dst) == os.path.realpath(src):
+        print(f"ok       {dst}")
+        return
+    if os.path.lexists(dst):
+        print(f"SKIPPED  {dst} already exists")
+        return
+    os.symlink(src, dst)
+    print(f"linked   {dst} -> {src}")
+
+
+def _enable_opencode_tui(cfg, entry):
+    """opencode 1.x loads TUI plugins listed in <config>/tui.json under "plugin", by absolute path."""
+    p = os.path.join(cfg, "tui.json")
+    try:
+        with open(p) as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        data = {"$schema": "https://opencode.ai/tui.json"}
+    except ValueError:
+        print(f"SKIPPED  {p} is not plain JSON; add \"{entry}\" to its \"plugin\" array yourself")
+        return
+    plugins = data.setdefault("plugin", [])
+    if entry in plugins:
+        print(f"ok       {p}")
+        return
+    plugins.append(entry)
+    os.makedirs(cfg, exist_ok=True)
+    with open(p, "w") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    print(f"updated  {p} (plugin: {entry})")
+
+
+def install(args):
+    project = "--project" in args
+    targets = [a for a in args if not a.startswith("--")] or ["all"]
+    if "all" in targets:
+        targets = list(AGENTS)
+    bad = [t for t in targets if t not in AGENTS]
+    if bad:
+        print(f"unknown agent(s): {', '.join(bad)}; choose from {', '.join(AGENTS)}", file=sys.stderr)
+        return 2
+    skill = os.path.join(ROOT, "skills", "progress-band")
+    _link(os.path.join(ROOT, "bin", "progress"), os.path.join(HOME, ".local", "bin", "progress"))
+    if not any(os.path.realpath(p) == os.path.realpath(os.path.join(ROOT, "bin"))
+               or os.path.isfile(os.path.join(p, "progress")) for p in os.environ.get("PATH", "").split(os.pathsep) if p):
+        print("NOTE     ~/.local/bin is not on PATH; add it so agents can run `progress`")
+    # ~/.agents/skills is read by codex, gemini, opencode and pi alike.
+    if set(targets) & {"codex", "gemini", "opencode", "pi"}:
+        _link(skill, os.path.join(HOME, ".agents", "skills", "progress-band"))
+    for t in targets:
+        cfg = AGENTS[t][0]()
+        if t == "claude":
+            print("claude   install as a plugin: /plugin install progress-band --marketplace <owner>/<repo>")
+        elif t == "pi":
+            _link(os.path.join(ROOT, "pi", "extensions", "progress-band.ts"),
+                  os.path.join(cfg, "extensions", "progress-band.ts"))
+        elif t == "opencode":
+            _enable_opencode_tui(cfg, os.path.join(ROOT, "opencode", "plugins", "progress-band", "tui.tsx"))
+        elif t == "cursor" and not project:
+            print("cursor   run `progress install cursor --project` inside a repo to add .cursor/rules/progress-band.mdc,")
+            print("         and `progress view` in a terminal pane for the bars")
+        elif t == "cursor":
+            rules = os.path.join(os.getcwd(), ".cursor", "rules")
+            dst = os.path.join(rules, "progress-band.mdc")
+            if os.path.exists(dst):
+                print(f"SKIPPED  {dst} already exists")
+            else:
+                body = open(os.path.join(skill, "SKILL.md")).read().split("---", 2)[-1].strip()
+                os.makedirs(rules, exist_ok=True)
+                with open(dst, "w") as f:
+                    f.write("---\ndescription: Show live progress bars for long-running work\n"
+                            f"alwaysApply: true\n---\n\n{body}\n")
+                print(f"wrote    {dst}")
+        else:
+            print(f"{t:<8} no native renderer; run `progress view` in a split pane/tmux window")
+    return 0
+
+
+def main():
+    a = sys.argv[1:]
+    if a and a[0] == "view":
+        return view("--once" in a)
+    if a and a[0] == "install":
+        return install(a[1:])
+    if a and a[0] == "where":
+        ag = detect_agent()
+        print(f"agent: {ag or 'unknown (using shared dir)'}\nstate: {state_dir()}")
+        return 0
+    if len(a) < 2:
+        print(__doc__)
+        return 2
+    cmd, i = a[0], a[1]
+    rest = a[2:]
+    if cmd == "set":
+        v, m, t = opt(rest, "--value"), opt(rest, "--max"), opt(rest, "--text")
+        kw = {"label": rest[0]} if rest else {}
+        if v is not None:
+            kw["value"] = float(v)
+        if m is not None:
+            kw["max"] = float(m)
+        if t is not None:
+            kw["valueText"] = t
+        write(i, status="running", **kw)
+    elif cmd in ("done", "fail"):
+        kw = {"label": rest[0]} if rest else {}
+        write(i, status="done" if cmd == "done" else "failed", **kw)
+    elif cmd == "rm":
+        try:
+            os.remove(path(i))
+        except FileNotFoundError:
+            pass
+    elif cmd == "watch":
+        pid = opt(rest, "--pid")
+        pid = int(pid) if pid else None
+        label, target, total = rest[0], rest[1], float(rest[2])
+        hist = []  # (time, bytes) samples, ~10 s window
+        while True:
+            s = size(target)
+            now = time.time()
+            hist.append((now, s))
+            while len(hist) > 2 and now - hist[0][0] > 10:
+                hist.pop(0)
+            dt = now - hist[0][0]
+            mbps = (s - hist[0][1]) * 8 / 1e6 / dt if dt > 0 else 0.0
+            write(i, label=label, status="running", value=min(s, total), max=total,
+                  valueText=f"{gb(s)} / {gb(total)} · {mbps:,.0f} Mbps")
+            if s >= total or (pid and not alive(pid)):
+                time.sleep(1)
+                write(i, status="done" if size(target) >= total * 0.99 or not pid else "failed")
+                break
+            time.sleep(2)
+    elif cmd == "run":
+        label = rest[0]
+        argv = rest[rest.index("--") + 1:]
+        write(i, label=label, status="running")
+        pct = re.compile(r"(\d{1,3})%")
+        frac = re.compile(r"(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)")
+        rate = re.compile(r"(\d+(?:\.\d+)?\s?[A-Za-z]*/s|\d+(?:\.\d+)?\s?s/[A-Za-z]+)(?=[\]\s,]|$)")
+        p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        buf, last = b"", 0.0
+        while True:
+            c = p.stdout.read1(4096)
+            if not c:
+                break
+            sys.stdout.buffer.write(c)
+            sys.stdout.buffer.flush()
+            buf = (buf + c)[-4096:]
+            segs = re.split(rb"[\r\n]", buf)
+            line = (segs[-1] or (segs[-2] if len(segs) > 1 else b"")).decode("utf-8", "replace")
+            if time.time() - last > 0.5:
+                m = frac.search(line)
+                q = pct.search(line)
+                r = rate.search(line.split("[")[-1]) if "[" in line else None
+                sp = f" · {r.group(1).replace(' ', '')}" if r else ""
+                if m and float(m.group(2)) > 0:
+                    write(i, value=float(m.group(1)), max=float(m.group(2)), valueText=f"{m.group(1)} of {m.group(2)}{sp}")
+                    last = time.time()
+                elif q:
+                    write(i, value=float(q.group(1)), max=100.0, valueText=f"{q.group(1)}%{sp}")
+                    last = time.time()
+        rc = p.wait()
+        write(i, status="done" if rc == 0 else "failed")
+        return rc
+    else:
+        print(__doc__)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
