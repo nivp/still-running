@@ -7,24 +7,24 @@ description: Show live progress bars to the user for long-running work (model/fi
 
 The `progress` helper records each task as a small JSON file; the user's progress band (a bar above the prompt, or `progress view` in a side pane) picks them up and refreshes every second on its own, so they see movement without you polling. Bars linger ~20s after finishing, and running tasks not updated for 30 min are hidden.
 
-Invoke the installed helper as `~/.local/bin/progress`. When working from a checkout or plugin folder, its `bin/progress` also works. The helper detects the agent and chooses the state directory. `~/.local/bin/progress where` shows what it detected.
+Use the `bin/progress` shipped with this skill. Resolve this `SKILL.md` to its real path, following any installation symlink. From its directory (`skills/progress-band`), go up two levels to the plugin or checkout root, then find `bin/progress`. Use an explicit helper path from the project rule if one is supplied. In the examples below, set `progress_cli` to that absolute path in the shell where you run the command. The helper detects the agent and chooses the state directory. `"$progress_cli" where` shows what it detected.
 
 ## Pick the pattern
 
 1. **Download or anything that grows on disk** — start the real job in the background, then a watcher in the background, pointing at the output path with the expected total bytes:
    ```bash
    (nohup hf download ORG/MODEL --local-dir models/x > dl.log 2>&1 & echo $! > dl.pid)
-   ~/.local/bin/progress watch dl "Downloading MODEL" models/x 46880000000 --pid $(cat dl.pid)   # run_in_background
+   "$progress_cli" watch dl "Downloading MODEL" models/x 46880000000 --pid $(cat dl.pid)   # run_in_background
    ```
    Get the total from the Hub API (sum of siblings sizes) or a size listing. The watcher marks done when the size is reached, failed if the PID dies early.
 2. **Command that prints progress (tqdm, "45%", "3/10")** — wrap it; output passes through and the exit code is kept:
    ```bash
-   ~/.local/bin/progress run train "Training" -- python train.py
+   "$progress_cli" run train "Training" -- python train.py
    ```
 3. **Steps you drive yourself** — update at milestones:
    ```bash
-   ~/.local/bin/progress set build "Building" --value 2 --max 5 --text "step 2 of 5"
-   ~/.local/bin/progress done build
+   "$progress_cli" set build "Building" --value 2 --max 5 --text "step 2 of 5"
+   "$progress_cli" done build
    ```
    Omit `--value` for an indeterminate spinner (e.g. server warming up); finish with `progress done ID` or `progress fail ID`.
 

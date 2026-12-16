@@ -13,26 +13,25 @@ git clone git@github.com:nivp/still-running.git
 cd still-running
 ```
 
-The installer links the helper at `~/.local/bin/progress`. The setup commands and agent skill use that path directly. Keep the checkout in place so the links continue to work.
+The helper ships in the checkout at `bin/progress`. Keep the checkout in place so agents can find the bundled helper through their skill or plugin registration.
 
 [Codex CLI](#codex-cli) · [Claude Code](#claude-code) · [Pi](#pi) · [opencode](#opencode-1x) · [Gemini CLI](#gemini-cli) · [Cursor](#cursor)
 
 ### Codex CLI
 
-Install the helper and skill from the checkout.
+Register the skill from the checkout.
 
 ```sh
 ./bin/progress install codex
 ```
 
-Start a new Codex session and run `~/.local/bin/progress view` in a second terminal pane.
+Start a new Codex session. In a second pane, run `./bin/progress view` from the Still Running checkout.
 
 ### Claude Code
 
-Use a Claude Code build with `ui.render` and `AbovePrompt` support. Install the helper and load the plugin from the checkout.
+Use a Claude Code build with `ui.render` and `AbovePrompt` support. Load the plugin from the checkout.
 
 ```sh
-./bin/progress install claude
 claude --plugin-dir "$PWD"
 ```
 
@@ -40,7 +39,7 @@ Bars appear above the prompt.
 
 ### Pi
 
-Install the helper, skill, and Pi extension from the checkout.
+Register the skill and Pi extension from the checkout.
 
 ```sh
 ./bin/progress install pi
@@ -50,7 +49,7 @@ Start a new Pi session. Bars appear above the editor.
 
 ### opencode 1.x
 
-Install the helper and skill, and register the TUI plugin from the checkout.
+Register the skill and TUI plugin from the checkout.
 
 ```sh
 ./bin/progress install opencode
@@ -60,33 +59,27 @@ Restart opencode. Bars appear at the bottom of the terminal UI.
 
 ### Gemini CLI
 
-Install the helper and skill from the checkout.
+Register the skill from the checkout.
 
 ```sh
 ./bin/progress install gemini
 ```
 
-Start a new Gemini session and run `~/.local/bin/progress view` in a second terminal pane.
+Start a new Gemini session. In a second pane, run `./bin/progress view` from the Still Running checkout.
 
 ### Cursor
 
-Install the helper once from the checkout.
+From the project where you want to use progress bars, run the bundled installer. Substitute the path to your Still Running checkout.
 
 ```sh
-./bin/progress install cursor
+/path/to/still-running/bin/progress install cursor --project
 ```
 
-In each project where you want the agent to use progress bars, add the project rule.
-
-```sh
-~/.local/bin/progress install cursor --project
-```
-
-Start a new Cursor agent session and run `~/.local/bin/progress view` in a second terminal pane.
+Start a new Cursor agent session. In a second pane, run `./bin/progress view` from the Still Running checkout.
 
 ## Try it
 
-For an agent that uses the standalone viewer, run `~/.local/bin/progress view` in a second terminal pane. Then ask your agent to do a task with measurable progress. The installed skill tells the agent when to call `progress` and how to keep the bar updated.
+For an agent that uses the standalone viewer, run `./bin/progress view` from the Still Running checkout in a second terminal pane. Then ask your agent to do a task with measurable progress. The installed skill tells the agent when to call `progress` and how to keep the bar updated.
 
 For downloads, try “Download this file and show me a progress bar: `<URL>`.” When the expected size is known, the skill tells the agent to start the download and use `progress watch` to show bytes transferred and transfer speed.
 
@@ -100,7 +93,7 @@ For downloads, try “Download this file and show me a progress bar: `<URL>`.”
 
 ## Commands
 
-The skill calls these commands for agent-driven work. To run them yourself, use `~/.local/bin/progress` as the command, or `./bin/progress` from the checkout.
+The skill calls these commands for agent-driven work. To run them yourself, use `./bin/progress` from the checkout.
 
 | Command | What it does |
 |---|---|
@@ -116,7 +109,7 @@ The skill calls these commands for agent-driven work. To run them yourself, use 
 
 The helper detects the agent from its parent processes or environment and writes one JSON file per task. Codex uses a private per-user directory under the system temporary directory, which works with its default writable sandbox. Most other agents use `progress/` in their config directory. If detection fails, the helper uses `~/.progress-band`.
 
-Run `~/.local/bin/progress where` to see the state location. Use `PROGRESS_BAND_AGENT` to force the agent, or set `PROGRESS_BAND_DIR` for both the helper and renderer to choose a custom directory.
+Run `./bin/progress where` from the checkout to see the state location. Use `PROGRESS_BAND_AGENT` to force the agent, or set `PROGRESS_BAND_DIR` for both the helper and renderer to choose a custom directory.
 
 Finished and failed tasks expire after 20 seconds. Running tasks expire after 30 minutes without an update. The helper prunes expired files when it updates a task, and the standalone viewer also prunes the writable directories it watches. Native renderers show up to four bars, and the standalone viewer shows up to eight.
 

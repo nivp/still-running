@@ -23,6 +23,7 @@ import json
 import math
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -392,7 +393,7 @@ def install(args):
         print(f"unknown agent(s): {', '.join(bad)}; choose from {', '.join(AGENTS)}", file=sys.stderr)
         return 2
     skill = os.path.join(ROOT, "skills", "progress-band")
-    _link(os.path.join(ROOT, "bin", "progress"), os.path.join(HOME, ".local", "bin", "progress"))
+    helper = shlex.quote(os.path.join(ROOT, "bin", "progress"))
     # ~/.agents/skills is read by codex, gemini, opencode and pi alike.
     if set(targets) & {"codex", "gemini", "opencode", "pi"}:
         _link(skill, os.path.join(HOME, ".agents", "skills", "progress-band"))
@@ -406,8 +407,8 @@ def install(args):
         elif t == "opencode":
             _enable_opencode_tui(cfg, os.path.join(ROOT, "opencode", "plugins", "progress-band", "tui.tsx"))
         elif t == "cursor" and not project:
-            print("cursor   run `~/.local/bin/progress install cursor --project` inside a repo to add .cursor/rules/progress-band.mdc,")
-            print("         and `~/.local/bin/progress view` in a terminal pane for the bars")
+            print(f"cursor   run `{helper} install cursor --project` from the project directory")
+            print(f"         run `{helper} view` in a second pane")
         elif t == "cursor":
             rules = os.path.join(os.getcwd(), ".cursor", "rules")
             dst = os.path.join(rules, "progress-band.mdc")
@@ -419,10 +420,11 @@ def install(args):
                 os.makedirs(rules, exist_ok=True)
                 with open(dst, "w") as f:
                     f.write("---\ndescription: Show live progress bars for long-running work\n"
-                            f"alwaysApply: true\n---\n\n{body}\n")
+                            f"alwaysApply: true\n---\n\n"
+                            f"Set the helper path to this bundled copy: {helper}\n\n{body}\n")
                 print(f"wrote    {dst}")
         else:
-            print(f"{t:<8} run `~/.local/bin/progress view` in a split pane or tmux window")
+            print(f"{t:<8} run `{helper} view` in a split pane or tmux window")
     return 0
 
 
