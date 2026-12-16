@@ -31,7 +31,13 @@ For an agent that uses the standalone viewer, run `progress view` in a second te
 
 For downloads, try “Download this file and show me a progress bar: `<URL>`.” When the expected size is known, the skill tells the agent to start the download and use `progress watch` to show bytes transferred and transfer speed.
 
+### Download a file
+
 ![A user types a download request in Codex, then the split-pane progress viewer tracks the download through completion](docs/media/request-demo.gif)
+
+### Track a batch command
+
+![Codex uses progress run to verify 24 file checksums and show the completed count](docs/media/checksum-demo.gif)
 
 ## Commands
 
