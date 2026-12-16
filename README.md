@@ -13,11 +13,7 @@ git clone git@github.com:nivp/still-running.git
 cd still-running
 ```
 
-The installer links `progress` into `~/.local/bin`. If that directory is missing from your `PATH`, add this line to your shell’s startup file and open a new terminal. Keep the checkout in place so the links continue to work.
-
-```sh
-export PATH="$HOME/.local/bin:$PATH"
-```
+The installer links the helper at `~/.local/bin/progress`. The setup commands and agent skill use that path directly. Keep the checkout in place so the links continue to work.
 
 [Codex CLI](#codex-cli) · [Claude Code](#claude-code) · [Pi](#pi) · [opencode](#opencode-1x) · [Gemini CLI](#gemini-cli) · [Cursor](#cursor)
 
@@ -29,7 +25,7 @@ Install the helper and skill from the checkout.
 ./bin/progress install codex
 ```
 
-Start a new Codex session and run `progress view` in a second terminal pane.
+Start a new Codex session and run `~/.local/bin/progress view` in a second terminal pane.
 
 ### Claude Code
 
@@ -70,7 +66,7 @@ Install the helper and skill from the checkout.
 ./bin/progress install gemini
 ```
 
-Start a new Gemini session and run `progress view` in a second terminal pane.
+Start a new Gemini session and run `~/.local/bin/progress view` in a second terminal pane.
 
 ### Cursor
 
@@ -83,14 +79,14 @@ Install the helper once from the checkout.
 In each project where you want the agent to use progress bars, add the project rule.
 
 ```sh
-progress install cursor --project
+~/.local/bin/progress install cursor --project
 ```
 
-Start a new Cursor agent session and run `progress view` in a second terminal pane.
+Start a new Cursor agent session and run `~/.local/bin/progress view` in a second terminal pane.
 
 ## Try it
 
-For an agent that uses the standalone viewer, run `progress view` in a second terminal pane. Then ask your agent to do a task with measurable progress. The installed skill tells the agent when to call `progress` and how to keep the bar updated.
+For an agent that uses the standalone viewer, run `~/.local/bin/progress view` in a second terminal pane. Then ask your agent to do a task with measurable progress. The installed skill tells the agent when to call `progress` and how to keep the bar updated.
 
 For downloads, try “Download this file and show me a progress bar: `<URL>`.” When the expected size is known, the skill tells the agent to start the download and use `progress watch` to show bytes transferred and transfer speed.
 
@@ -104,7 +100,7 @@ For downloads, try “Download this file and show me a progress bar: `<URL>`.”
 
 ## Commands
 
-The skill calls these commands for agent-driven work. You can also use them directly from a shell.
+The skill calls these commands for agent-driven work. To run them yourself, use `~/.local/bin/progress` as the command, or `./bin/progress` from the checkout.
 
 | Command | What it does |
 |---|---|
@@ -120,7 +116,7 @@ The skill calls these commands for agent-driven work. You can also use them dire
 
 The helper detects the agent from its parent processes or environment and writes one JSON file per task. Codex uses a private per-user directory under the system temporary directory, which works with its default writable sandbox. Most other agents use `progress/` in their config directory. If detection fails, the helper uses `~/.progress-band`.
 
-Run `progress where` to see the state location. Use `PROGRESS_BAND_AGENT` to force the agent, or set `PROGRESS_BAND_DIR` for both the helper and renderer to choose a custom directory.
+Run `~/.local/bin/progress where` to see the state location. Use `PROGRESS_BAND_AGENT` to force the agent, or set `PROGRESS_BAND_DIR` for both the helper and renderer to choose a custom directory.
 
 Finished and failed tasks expire after 20 seconds. Running tasks expire after 30 minutes without an update. The helper prunes expired files when it updates a task, and the standalone viewer also prunes the writable directories it watches. Native renderers show up to four bars, and the standalone viewer shows up to eight.
 

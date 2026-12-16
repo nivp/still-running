@@ -393,9 +393,6 @@ def install(args):
         return 2
     skill = os.path.join(ROOT, "skills", "progress-band")
     _link(os.path.join(ROOT, "bin", "progress"), os.path.join(HOME, ".local", "bin", "progress"))
-    if not any(os.path.realpath(p) == os.path.realpath(os.path.join(ROOT, "bin"))
-               or os.path.isfile(os.path.join(p, "progress")) for p in os.environ.get("PATH", "").split(os.pathsep) if p):
-        print("NOTE     ~/.local/bin is not on PATH; add it so agents can run `progress`")
     # ~/.agents/skills is read by codex, gemini, opencode and pi alike.
     if set(targets) & {"codex", "gemini", "opencode", "pi"}:
         _link(skill, os.path.join(HOME, ".agents", "skills", "progress-band"))
@@ -409,8 +406,8 @@ def install(args):
         elif t == "opencode":
             _enable_opencode_tui(cfg, os.path.join(ROOT, "opencode", "plugins", "progress-band", "tui.tsx"))
         elif t == "cursor" and not project:
-            print("cursor   run `progress install cursor --project` inside a repo to add .cursor/rules/progress-band.mdc,")
-            print("         and `progress view` in a terminal pane for the bars")
+            print("cursor   run `~/.local/bin/progress install cursor --project` inside a repo to add .cursor/rules/progress-band.mdc,")
+            print("         and `~/.local/bin/progress view` in a terminal pane for the bars")
         elif t == "cursor":
             rules = os.path.join(os.getcwd(), ".cursor", "rules")
             dst = os.path.join(rules, "progress-band.mdc")
@@ -425,7 +422,7 @@ def install(args):
                             f"alwaysApply: true\n---\n\n{body}\n")
                 print(f"wrote    {dst}")
         else:
-            print(f"{t:<8} no native renderer; run `progress view` in a split pane/tmux window")
+            print(f"{t:<8} run `~/.local/bin/progress view` in a split pane or tmux window")
     return 0
 
 

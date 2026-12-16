@@ -7,24 +7,24 @@ description: Show live progress bars to the user for long-running work (model/fi
 
 The `progress` helper records each task as a small JSON file; the user's progress band (a bar above the prompt, or `progress view` in a side pane) picks them up and refreshes every second on its own, so they see movement without you polling. Bars linger ~20s after finishing, and running tasks not updated for 30 min are hidden.
 
-Helper CLI: `progress` (on PATH; if not, `progress install` from the progress-band repo links it, or use `bin/progress` in the plugin folder). It detects which agent you are running under and writes to that agent's own folder, so you never pass a directory. `progress where` shows what it detected.
+Invoke the installed helper as `~/.local/bin/progress`. When working from a checkout or plugin folder, its `bin/progress` also works. The helper detects the agent and chooses the state directory. `~/.local/bin/progress where` shows what it detected.
 
 ## Pick the pattern
 
 1. **Download or anything that grows on disk** — start the real job in the background, then a watcher in the background, pointing at the output path with the expected total bytes:
    ```bash
    (nohup hf download ORG/MODEL --local-dir models/x > dl.log 2>&1 & echo $! > dl.pid)
-   progress watch dl "Downloading MODEL" models/x 46880000000 --pid $(cat dl.pid)   # run_in_background
+   ~/.local/bin/progress watch dl "Downloading MODEL" models/x 46880000000 --pid $(cat dl.pid)   # run_in_background
    ```
    Get the total from the Hub API (sum of siblings sizes) or a size listing. The watcher marks done when the size is reached, failed if the PID dies early.
 2. **Command that prints progress (tqdm, "45%", "3/10")** — wrap it; output passes through and the exit code is kept:
    ```bash
-   progress run train "Training" -- python train.py
+   ~/.local/bin/progress run train "Training" -- python train.py
    ```
 3. **Steps you drive yourself** — update at milestones:
    ```bash
-   progress set build "Building" --value 2 --max 5 --text "step 2 of 5"
-   progress done build
+   ~/.local/bin/progress set build "Building" --value 2 --max 5 --text "step 2 of 5"
+   ~/.local/bin/progress done build
    ```
    Omit `--value` for an indeterminate spinner (e.g. server warming up); finish with `progress done ID` or `progress fail ID`.
 
