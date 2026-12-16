@@ -27,12 +27,7 @@ Keep the checkout where you installed it. The installer links `progress` into `~
 
 ## Try it
 
-Run `progress view` in a second terminal pane. From an agent or another shell, try:
-
-```sh
-progress set demo "Processing files" --value 1 --max 2
-progress done demo
-```
+For an agent that uses the standalone viewer, run `progress view` in a second terminal pane. Then ask your agent to do a task with measurable progress. The installed skill tells the agent when to call `progress` and how to keep the bar updated.
 
 The demo shows a sample job running in Codex CLI shell mode (`!`) and its progress updating in a separate terminal pane.
 
@@ -40,20 +35,13 @@ The demo shows a sample job running in Codex CLI shell mode (`!`) and its progre
 
 ### Downloads
 
-Still Running hooks into downloads through `progress watch`. It follows the output file as bytes arrive and shows progress against a known total and the transfer rate. It works with `curl` and other downloaders that write to disk.
+Try asking your agent, “Download this file and show me a progress bar: \`<URL>\`.” When the expected size is known, the skill tells the agent to start the download and hook up `progress watch`. The watcher follows the output file as bytes arrive and shows how much has transferred and how fast. It works with `curl` and other downloaders that write to disk.
 
-```sh
-curl --fail --location "$url" --output download.bin &
-download_pid=$!
-progress watch download "Downloading data" download.bin "$total_bytes" --pid "$download_pid"
-wait "$download_pid"
-```
-
-Set `url` and `total_bytes` to the download URL and expected file size before running the example.
-
-![A real download advancing in the progress viewer as bytes arrive](docs/media/download-demo.gif)
+![A curl download running in Codex CLI shell mode while the progress viewer tracks it](docs/media/download-demo.gif)
 
 ## Commands
+
+The skill calls these commands for agent-driven work. You can also use them directly from a shell.
 
 | Command | What it does |
 |---|---|
