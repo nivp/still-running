@@ -29,7 +29,7 @@ Helper CLI: `progress` (on PATH; if not, `progress install` from the progress-ba
    Omit `--value` for an indeterminate spinner (e.g. server warming up); finish with `progress done ID` or `progress fail ID`.
 
 ## Rules
-- Use a stable short ID per task; reuse it to update, one file per task. Up to 4 are shown.
+- Use a stable short ID per task and reuse it for updates. Native renderers show up to four bars, and the terminal viewer shows up to eight.
 - Always finish with `done`/`fail` (the `watch` and `run` modes do it for you); use `progress rm ID` to clear one early.
 - Don't poll the band yourself; still report results in chat as usual. It's a display for the user, not a source of truth.
 - Skip it for quick commands (<20s).

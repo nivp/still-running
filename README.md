@@ -1,103 +1,79 @@
 # Still Running
 
-Live progress bars for long-running agent work (downloads, tqdm-style jobs, multi-step tasks), plus a
-skill that teaches the agent when and how to use them.
+Live terminal progress bars for coding agents. Follow downloads, commands that report progress, and tasks that advance in steps.
 
-| Harness | Bars | Instructions to the model |
-|---|---|---|
-| Claude Code | Native: bars above the prompt (mod) | Plugin skill |
-| Pi | Native: widget above the editor (`pi/extensions/progress-band.ts`) | `~/.agents/skills` |
-| opencode (1.x) | Native: TUI plugin in the `app_bottom` slot (`opencode/plugins/progress-band/tui.tsx`) | `~/.agents/skills` |
-| Codex CLI | `progress view` in a split pane | `~/.agents/skills` |
-| Gemini CLI | `progress view` in a split pane | `~/.agents/skills` |
-| Cursor (`cursor-agent`) | `progress view` in a terminal pane | `.cursor/rules` in the project; the CLI also reads `AGENTS.md` |
-
-## How it works
-
-- `bin/progress` is a dependency-free Python 3 helper that writes one JSON file per task.
-- **It finds the right folder itself.** It walks up the process tree to the nearest agent
-  (falling back to env markers such as `CLAUDECODE`, `GEMINI_CLI`, `CURSOR_AGENT`) and writes to that agent's
-  own config dir under `progress/`:
-
-  | Agent | Folder |
-  |---|---|
-  | Claude Code | `$CLAUDE_CONFIG_DIR` or `~/.claude` |
-  | Codex | `$CODEX_HOME` or `~/.codex` |
-  | Gemini CLI | `~/.gemini` |
-  | opencode | `$XDG_CONFIG_HOME/opencode` or `~/.config/opencode` |
-  | Cursor | `~/.cursor` |
-  | Pi | `$PI_CODING_AGENT_DIR` or `~/.pi/agent` |
-  | unknown | `~/.progress-band` (every renderer reads this too) |
-
-  `progress where` shows what it detected. Override with `PROGRESS_BAND_AGENT=<name>` or
-  `PROGRESS_BAND_DIR=<dir>`.
-- Renderers poll those files once a second and draw up to four bars. Finished bars linger about 20 s;
-  running tasks not updated for 30 min are hidden.
-
-```
-progress set ID LABEL [--value N] [--max M] [--text T]   # no --value = spinner
-progress done ID [LABEL] | fail ID [LABEL] | rm ID
-progress watch ID LABEL PATH TOTAL_BYTES [--pid PID]     # follow a file/dir size, e.g. a download
-progress run ID LABEL -- CMD...                          # scrape tqdm / "NN%" / "a/b" output
-progress view [--once]                                   # live bars in this terminal, all agents
-progress where | install [AGENT...|all] [--project]
-```
+![Still Running terminal viewer showing a download at 56% and a completed test run](docs/media/progress-view.png)
 
 ## Install
 
-Clone the repo, then:
-
-```
-./bin/progress install all        # or name agents: pi opencode codex gemini cursor
-```
-
-This symlinks `progress` into `~/.local/bin` (make sure that is on PATH), the skill into
-`~/.agents/skills/` (read by Codex, Gemini CLI, opencode and Pi), the Pi extension into the Pi agent dir and the
-opencode plugin into opencode's `tui.json` (by absolute path; opencode ignores relative directories there). Existing files are never overwritten. For Cursor, run
-`progress install cursor --project` inside a repo to add `.cursor/rules/progress-band.mdc`.
-
-- **Claude Code:** `/plugin install progress-band --marketplace nivp/still-running` (or
-  `claude --plugin-dir /path/to/still-running`). Requires a build with mods (`ui.render` / `AbovePrompt`).
-- **Pi:** also installable as a package: `pi install git:nivp/still-running` (`package.json` has a `pi` manifest).
-- **Codex, Gemini CLI, Cursor:** open a second pane (tmux or terminal split) and run `progress view`.
-
-### Codex CLI quick start
-
-Run `./bin/progress install codex` from the checkout, then start a new Codex session so it can
-discover the skill. Make sure `~/.local/bin` is on `PATH` in both panes.
-
-Codex's sandbox can make `~/.codex/progress` read-only. To use a writable directory with
-`workspace-write`, create a temporary directory and pass the same absolute path to both programs:
+On Linux or macOS, clone the repository and run the installer with Python 3 available:
 
 ```sh
-# Codex pane
+git clone git@github.com:nivp/still-running.git
+cd still-running
+./bin/progress install codex   # or: pi opencode gemini cursor all
+```
+
+Keep the checkout where you installed it. The installer links `progress` into `~/.local/bin` and links the shared skill into `~/.agents/skills` for Codex, Pi, opencode, and Gemini. Add `~/.local/bin` to your `PATH` and start a new agent session.
+
+| Agent | Where bars appear | Setup |
+|---|---|---|
+| Claude Code | Above the prompt | `/plugin install progress-band --marketplace nivp/still-running` or `claude --plugin-dir /path/to/still-running`. Requires a build with `ui.render` and `AbovePrompt` support. |
+| Pi | Above the editor | `progress install pi` or `pi install git:nivp/still-running`. Run the helper installer if you also need `progress` on your `PATH`. |
+| opencode 1.x | At the bottom of the TUI | `progress install opencode` registers the plugin in `tui.json`. |
+| Codex CLI | Split pane | `progress install codex`. See the sandbox setup below. |
+| Gemini CLI | Split pane | `progress install gemini`. |
+| Cursor | Split pane | Run `progress install cursor --project` in the project to add a rule under `.cursor/rules/`. |
+
+## Try it
+
+Run `progress view` in a second terminal pane. From an agent or another shell, try:
+
+```sh
+progress set demo "Processing files" --value 1 --max 2
+progress done demo
+```
+
+![Animated terminal demo showing a download progress bar advancing from 0% to 100% and getting a completion check mark](docs/media/progress-demo.gif)
+
+### Codex CLI sandbox setup
+
+If Codex cannot write to `~/.codex/progress`, give it and the viewer the same writable directory. Start Codex in one pane:
+
+```sh
 progress_dir=$(mktemp -d /tmp/progress-band.XXXXXX)
 printf '%s\n' "$progress_dir"
 PROGRESS_BAND_DIR="$progress_dir" codex --sandbox workspace-write
+```
 
-# Viewer pane (use the path printed above)
+In the viewer pane, substitute the path printed above:
+
+```sh
 PROGRESS_BAND_DIR=/tmp/progress-band.REPLACE_ME progress view
 ```
 
-To smoke-test the connection, ask Codex to run `progress set demo "Codex demo" --value 1 --max 2`.
-The viewer should show 50%. Then ask it to run `progress done demo` to mark the task complete.
+Ask Codex to run the two commands from **Try it**. The viewer should show 50% and then mark the task complete.
 
-This project uses the split-pane viewer for Codex. Recent Codex versions also support custom
-[MCP footers](https://learn.chatgpt.com/docs/changelog?type=chatgpt-desktop-app) through `/statusline`.
+## Commands
 
-## Status
+| Command | What it does |
+|---|---|
+| `progress set ID LABEL [--value N] [--max M] [--text T]` | Create or update a bar. Start a new task without `--value` for a spinner. |
+| `progress done ID [LABEL]` / `progress fail ID [LABEL]` | Mark a task complete or failed. |
+| `progress rm ID` | Remove a task immediately. |
+| `progress watch ID LABEL PATH TOTAL_BYTES [--pid PID]` | Follow the size of a file or directory. |
+| `progress run ID LABEL -- CMD [ARG ...]` | Run a command, pass through its output, and read progress from tqdm, percentages, or fractions. |
+| `progress view [--once]` | Show live bars or print a single snapshot. |
+| `progress where` | Print the detected agent and state directory. |
 
-Tested live, in real sessions: Pi, Claude Code, opencode 1.19.6 and Codex 0.178 (detection via its `!` shell
-mode, and skill discovery). For opencode that included its own agent
-discovering the skill and running `progress` from its bash tool, with the bar then rendering. Tested with scripts:
-agent/folder detection (process tree and env fallbacks), `view`, `install`.
+## Where progress lives
 
-On Codex CLI 0.177.4, the app server listed the installed skill, and a Codex tool shell wrote
-progress to a temporary directory that the viewer read successfully.
+The helper detects the agent from its parent processes or environment and writes one JSON file per task under that agent's config directory in `progress/`. When detection fails, it uses `~/.progress-band`. Use `PROGRESS_BAND_AGENT` to force the agent, or `PROGRESS_BAND_DIR` to choose the state directory directly. Pass the same directory to the renderer when using an override.
 
-Caveats:
-- opencode: the bars sit at the bottom of the screen (slot `app_bottom`), not above the prompt, because 1.x has no
-  slot there. The 2.0 plugin API is different (`@opencode/plugin/tui`) and is not supported.
-- Gemini CLI and `cursor-agent` were not run as live agents (Gemini needed a fresh Google login); their detection
-  is covered by tests with fake process names only. For Cursor, the docs pages redirect to a different domain, so how `cursor-agent` loads skills
-  and which env vars it sets is unverified; project rules and `AGENTS.md` are the only documented route to it.
+Finished and failed tasks expire after 20 seconds. Running tasks expire after 30 minutes without an update. The helper prunes expired files when it updates a task, and the standalone viewer also prunes the writable directories it watches. Native renderers show up to four bars, and the standalone viewer shows up to eight.
+
+## Verification
+
+Pi, Claude Code, and opencode 1.19.6 have been tested in live sessions. For Codex CLI, skill discovery and the split-pane display were verified separately: Codex CLI 0.177.4 listed the installed skill, and progress written from a Codex tool shell appeared in the viewer.
+
+Gemini CLI and Cursor have detection smoke tests. Live agent integration for those two remains unverified. The opencode plugin targets the 1.x TUI API.

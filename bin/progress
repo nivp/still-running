@@ -17,7 +17,17 @@ agent (claude, codex, gemini, opencode, cursor, pi) is auto-detected; see `progr
 
 Env: PROGRESS_BAND_AGENT=<name> forces the agent, PROGRESS_BAND_DIR=<dir> forces the directory.
 """
-import functools, json, os, re, shutil, subprocess, sys, time
+import fcntl
+import functools
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from contextlib import contextmanager
 
 HOME = os.path.expanduser("~")
 SAFE = re.compile(r"[^A-Za-z0-9_.-]")
@@ -131,26 +141,70 @@ def path(i):
     return os.path.join(state_dir(), SAFE.sub("_", i) + ".json")
 
 
-def write(i, **kw):
-    os.makedirs(state_dir(), exist_ok=True)
+@contextmanager
+def state_lock(directory):
+    with open(os.path.join(directory, ".lock"), "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def expired(task, now):
+    lifetime = STALE_RUNNING_S if task.get("status") == "running" else DONE_LINGER_S
+    return now - task["updated"] > lifetime
+
+
+def prune(directory, keep=None):
+    """Remove expired task files while holding the directory's state lock."""
+    now = time.time()
+    for name in os.listdir(directory):
+        if not name.endswith(".json"):
+            continue
+        candidate = os.path.join(directory, name)
+        if candidate == keep or os.path.islink(candidate) or not os.path.isfile(candidate):
+            continue
+        try:
+            with open(candidate) as f:
+                task = json.load(f)
+            task_id = task["id"]
+            if (task.get("status") in ("running", "done", "failed")
+                    and SAFE.sub("_", task_id) + ".json" == name and expired(task, now)):
+                os.remove(candidate)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+
+
+def write(i, reset=False, **kw):
+    directory = state_dir()
+    os.makedirs(directory, exist_ok=True)
     p = path(i)
-    old = {}
-    try:
-        old = json.load(open(p))
-    except Exception:
-        pass
-    old.update(id=i, updated=time.time(), **kw)
-    old.setdefault("label", i)
-    old.setdefault("status", "running")
-    tmp = p + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(old, f)
-    os.replace(tmp, p)
+    with state_lock(directory):
+        prune(directory, keep=p)
+        old = {}
+        if not reset:
+            try:
+                with open(p) as f:
+                    saved = json.load(f)
+                if isinstance(saved, dict) and saved.get("id") == i:
+                    old = saved
+            except (OSError, ValueError):
+                pass
+        if kw.get("status") == "running" and old.get("status") in ("done", "failed"):
+            old = {"label": old.get("label", i)}
+        old.update(id=i, updated=time.time(), **kw)
+        old.setdefault("label", i)
+        old.setdefault("status", "running")
+        tmp = p + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(old, f)
+        os.replace(tmp, p)
 
 
 def size(p):
     if os.path.isfile(p):
-        return os.path.getsize(p)
+        try:
+            return os.path.getsize(p)
+        except FileNotFoundError:
+            return 0
     n = 0
     for r, _, fs in os.walk(p):
         for f in fs:
@@ -176,6 +230,8 @@ def gb(n):
 def opt(args, name):
     if name in args:
         i = args.index(name)
+        if i + 1 == len(args) or args[i + 1].startswith("--"):
+            raise ValueError(f"{name} requires a value")
         v = args[i + 1]
         del args[i:i + 2]
         return v
@@ -195,13 +251,19 @@ def load_tasks(dirs):
             try:
                 with open(os.path.join(d, n)) as f:
                     t = json.load(f)
-                age = now - t["updated"]
-            except Exception:
+                task_id = t["id"]
+                if (not isinstance(task_id, str) or not isinstance(t.get("label", task_id), str)
+                        or t.get("status") not in ("running", "done", "failed")
+                        or any(t.get(key) is not None and not isinstance(t[key], expected)
+                               for key, expected in (("value", (int, float)), ("max", (int, float)),
+                                                     ("valueText", str)))):
+                    continue
+                if expired(t, now):
+                    continue
+            except (OSError, ValueError, KeyError, TypeError):
                 continue  # half-written or malformed
-            if age > (STALE_RUNNING_S if t.get("status") == "running" else DONE_LINGER_S):
-                continue
-            if (d, t["id"]) not in seen:
-                seen.add((d, t["id"]))
+            if (d, task_id) not in seen:
+                seen.add((d, task_id))
                 found.append(t)
     return sorted(found, key=lambda t: t["id"])
 
@@ -236,8 +298,17 @@ def view(once):
     spin = 0
     try:
         while True:
-            tasks = load_tasks(all_dirs() if not os.environ.get("PROGRESS_BAND_DIR")
-                               else [os.environ["PROGRESS_BAND_DIR"]])
+            explicit = os.environ.get("PROGRESS_BAND_DIR")
+            dirs = [explicit] if explicit else all_dirs()
+            for directory in dirs:
+                if not os.path.isdir(directory):
+                    continue
+                try:
+                    with state_lock(directory):
+                        prune(directory)
+                except OSError:
+                    pass  # the viewer can still display read-only state
+            tasks = load_tasks(dirs)
             lines = render(tasks, shutil.get_terminal_size((80, 24)).columns, spin) or ["\x1b[2mno active tasks\x1b[0m"]
             if once:
                 print("\n".join(lines))
@@ -272,6 +343,9 @@ def _enable_opencode_tui(cfg, entry):
         data = {"$schema": "https://opencode.ai/tui.json"}
     except ValueError:
         print(f"SKIPPED  {p} is not plain JSON; add \"{entry}\" to its \"plugin\" array yourself")
+        return
+    if not isinstance(data, dict) or not isinstance(data.get("plugin", []), list):
+        print(f"SKIPPED  {p} must contain a JSON object with a plugin array")
         return
     plugins = data.setdefault("plugin", [])
     if entry in plugins:
@@ -320,7 +394,8 @@ def install(args):
             if os.path.exists(dst):
                 print(f"SKIPPED  {dst} already exists")
             else:
-                body = open(os.path.join(skill, "SKILL.md")).read().split("---", 2)[-1].strip()
+                with open(os.path.join(skill, "SKILL.md")) as f:
+                    body = f.read().split("---", 2)[-1].strip()
                 os.makedirs(rules, exist_ok=True)
                 with open(dst, "w") as f:
                     f.write("---\ndescription: Show live progress bars for long-running work\n"
@@ -353,6 +428,10 @@ def main():
             kw["value"] = float(v)
         if m is not None:
             kw["max"] = float(m)
+        if any(not math.isfinite(kw[key]) for key in ("value", "max") if key in kw):
+            raise ValueError("--value and --max must be finite")
+        if m is not None and kw["max"] <= 0:
+            raise ValueError("--max must be positive")
         if t is not None:
             kw["valueText"] = t
         write(i, status="running", **kw)
@@ -361,13 +440,18 @@ def main():
         write(i, status="done" if cmd == "done" else "failed", **kw)
     elif cmd == "rm":
         try:
-            os.remove(path(i))
+            with state_lock(state_dir()):
+                os.remove(path(i))
         except FileNotFoundError:
             pass
     elif cmd == "watch":
         pid = opt(rest, "--pid")
         pid = int(pid) if pid else None
+        if len(rest) != 3:
+            raise ValueError("watch requires LABEL PATH TOTAL_BYTES")
         label, target, total = rest[0], rest[1], float(rest[2])
+        if not math.isfinite(total) or total <= 0 or (pid is not None and pid <= 0):
+            raise ValueError("TOTAL_BYTES and --pid must be positive")
         hist = []  # (time, bytes) samples, ~10 s window
         while True:
             s = size(target)
@@ -385,13 +469,19 @@ def main():
                 break
             time.sleep(2)
     elif cmd == "run":
-        label = rest[0]
-        argv = rest[rest.index("--") + 1:]
-        write(i, label=label, status="running")
+        if len(rest) < 3 or rest[1] != "--":
+            raise ValueError("run requires LABEL -- CMD [ARG ...]")
+        label, argv = rest[0], rest[2:]
+        write(i, reset=True, label=label, status="running")
         pct = re.compile(r"(\d{1,3})%")
         frac = re.compile(r"(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)")
         rate = re.compile(r"(\d+(?:\.\d+)?\s?[A-Za-z]*/s|\d+(?:\.\d+)?\s?s/[A-Za-z]+)(?=[\]\s,]|$)")
-        p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        except OSError as error:
+            write(i, status="failed")
+            print(f"progress: {error}", file=sys.stderr)
+            return 127 if isinstance(error, FileNotFoundError) else 126
         buf, last = b"", 0.0
         while True:
             c = p.stdout.read1(4096)
@@ -400,8 +490,7 @@ def main():
             sys.stdout.buffer.write(c)
             sys.stdout.buffer.flush()
             buf = (buf + c)[-4096:]
-            segs = re.split(rb"[\r\n]", buf)
-            line = (segs[-1] or (segs[-2] if len(segs) > 1 else b"")).decode("utf-8", "replace")
+            line = re.split(rb"[\r\n]", buf.rstrip(b"\r\n"))[-1].decode("utf-8", "replace")
             if time.time() - last > 0.5:
                 m = frac.search(line)
                 q = pct.search(line)
@@ -415,7 +504,7 @@ def main():
                     last = time.time()
         rc = p.wait()
         write(i, status="done" if rc == 0 else "failed")
-        return rc
+        return rc if rc >= 0 else 128 - rc
     else:
         print(__doc__)
         return 2
@@ -423,4 +512,11 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except ValueError as error:
+        print(f"progress: {error}", file=sys.stderr)
+        sys.exit(2)
+    except OSError as error:
+        print(f"progress: {error}", file=sys.stderr)
+        sys.exit(1)

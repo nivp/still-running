@@ -17,7 +17,8 @@ export const register: Register = on => {
     const home = await $.env.get('HOME')
     const config = (await $.env.get('CLAUDE_CONFIG_DIR')) || `${home}/.claude`
     // own dir first, then the shared dir `progress` falls back to when it cannot tell the agent
-    const dirs = [`${config}/progress`, `${home}/.progress-band`]
+    const override = await $.env.get('PROGRESS_BAND_DIR')
+    const dirs = override ? [override] : [`${config}/progress`, `${home}/.progress-band`]
 
     const poll = async () => {
       const found: Task[] = []
@@ -29,6 +30,7 @@ export const register: Register = on => {
             if (f.kind !== 'file' || !f.name.endsWith('.json')) continue
             try {
               const t = JSON.parse(await $.fs.read(`${dir}/${f.name}`)) as Task
+              if (typeof t?.id !== 'string' || typeof t.label !== 'string' || !Number.isFinite(t.updated)) continue
               const age = nowS - t.updated
               if (t.status === 'running' && age > STALE_RUNNING_S) continue
               if (t.status !== 'running' && age > DONE_LINGER_S) continue

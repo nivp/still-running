@@ -24,7 +24,8 @@ const STALE_RUNNING_S = 30 * 60
 const BAR_WIDTH = 24
 
 const configHome = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config")
-const DIRS = [path.join(configHome, "opencode", "progress"), path.join(os.homedir(), ".progress-band")]
+const stateDir = process.env.PROGRESS_BAND_DIR
+const DIRS = stateDir ? [stateDir] : [path.join(configHome, "opencode", "progress"), path.join(os.homedir(), ".progress-band")]
 
 function load(): Task[] {
   const now = Date.now() / 1000
@@ -40,6 +41,7 @@ function load(): Task[] {
       if (!n.endsWith(".json")) continue
       try {
         const t = JSON.parse(fs.readFileSync(path.join(dir, n), "utf8")) as Task
+        if (typeof t?.id !== "string" || typeof t.label !== "string" || !Number.isFinite(t.updated)) continue
         const age = now - t.updated
         if (t.status === "running" ? age > STALE_RUNNING_S : age > DONE_LINGER_S) continue
         found.push(t)

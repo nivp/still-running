@@ -23,7 +23,8 @@ const STALE_RUNNING_S = 30 * 60;
 const BAR_WIDTH = 24;
 
 const agentDir = process.env.PI_CODING_AGENT_DIR || path.join(os.homedir(), ".pi", "agent");
-const DIRS = [path.join(agentDir, "progress"), path.join(os.homedir(), ".progress-band")];
+const stateDir = process.env.PROGRESS_BAND_DIR;
+const DIRS = stateDir ? [stateDir] : [path.join(agentDir, "progress"), path.join(os.homedir(), ".progress-band")];
 
 function load(): Task[] {
   const now = Date.now() / 1000;
@@ -39,6 +40,7 @@ function load(): Task[] {
       if (!n.endsWith(".json")) continue;
       try {
         const t = JSON.parse(fs.readFileSync(path.join(dir, n), "utf8")) as Task;
+        if (typeof t?.id !== "string" || typeof t.label !== "string" || !Number.isFinite(t.updated)) continue;
         const age = now - t.updated;
         if (t.status === "running" ? age > STALE_RUNNING_S : age > DONE_LINGER_S) continue;
         found.push(t);
@@ -89,6 +91,7 @@ export default function progressBand(pi: ExtensionAPI) {
     };
 
     if (timer) clearInterval(timer);
+    last = "";
     timer = setInterval(draw, 1000);
     timer.unref?.();
     draw();
