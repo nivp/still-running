@@ -29,15 +29,9 @@ Keep the checkout where you installed it. The installer links `progress` into `~
 
 For an agent that uses the standalone viewer, run `progress view` in a second terminal pane. Then ask your agent to do a task with measurable progress. The installed skill tells the agent when to call `progress` and how to keep the bar updated.
 
-The demo shows a sample job running in Codex CLI shell mode (`!`) and its progress updating in a separate terminal pane.
+For downloads, try “Download this file and show me a progress bar: `<URL>`.” When the expected size is known, the skill tells the agent to start the download and use `progress watch` to show bytes transferred and transfer speed.
 
-![Codex CLI shell mode running a sample job while the progress viewer advances to 100%](docs/media/progress-demo.gif)
-
-### Downloads
-
-Try asking your agent, “Download this file and show me a progress bar: \`<URL>\`.” When the expected size is known, the skill tells the agent to start the download and hook up `progress watch`. The watcher follows the output file as bytes arrive and shows how much has transferred and how fast. It works with `curl` and other downloaders that write to disk.
-
-![A curl download running in Codex CLI shell mode while the progress viewer tracks it](docs/media/download-demo.gif)
+![A user types a download request in Codex, then the split-pane progress viewer tracks the download through completion](docs/media/request-demo.gif)
 
 ## Commands
 
@@ -63,6 +57,6 @@ Finished and failed tasks expire after 20 seconds. Running tasks expire after 30
 
 ## Verification
 
-Pi, Claude Code, and opencode 1.19.6 have been tested in live sessions. For Codex CLI, skill discovery and the split-pane display were verified separately: Codex CLI 0.177.4 listed the installed skill, and progress written from a Codex tool shell appeared in the viewer.
+Pi, Claude Code, and opencode 1.19.6 have been tested in live sessions. In the demo, Codex CLI 0.177.4 discovered the installed skill and used it to track a download through completion in the split-pane viewer.
 
 Gemini CLI and Cursor have detection smoke tests. Live agent integration for those two remains unverified. The opencode plugin targets the 1.x TUI API.
