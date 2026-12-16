@@ -6,36 +6,42 @@ Live terminal progress bars for coding agents. Follow downloads, commands that r
 
 ## Installation
 
-You’ll need Python 3 on Linux or macOS and SSH access to this repository. Clone it once, then follow the steps for your agent.
+You’ll need Python 3 on Linux or macOS and access to this GitHub repository.
+
+[Codex CLI](#codex-cli) · [Claude Code](#claude-code) · [Pi](#pi) · [opencode](#opencode-1x) · [Gemini CLI](#gemini-cli) · [Cursor](#cursor)
+
+### Codex CLI
+
+Add the marketplace and install Still Running from your terminal.
+
+```sh
+codex plugin marketplace add git@github.com:nivp/still-running.git
+codex plugin add still-running@still-running --json
+```
+
+Start a new Codex session. In a second pane, run `"<installedPath>/bin/progress" view`, replacing `<installedPath>` with the path printed by the install command.
+
+### Claude Code
+
+Use a Claude Code build with `ui.render` and `AbovePrompt` support. Add the marketplace and install the plugin from your terminal.
+
+```sh
+claude plugin marketplace add git@github.com:nivp/still-running.git
+claude plugin install progress-band@progress-band
+```
+
+Start a new Claude Code session. Bars appear above the prompt.
+
+### Checkout-based setup
+
+For Pi, opencode, Gemini CLI, or Cursor, clone Still Running once before following your agent’s steps.
 
 ```sh
 git clone git@github.com:nivp/still-running.git
 cd still-running
 ```
 
-The helper ships in the checkout at `bin/progress`. Keep the checkout in place so agents can find the bundled helper through their skill or plugin registration.
-
-[Codex CLI](#codex-cli) · [Claude Code](#claude-code) · [Pi](#pi) · [opencode](#opencode-1x) · [Gemini CLI](#gemini-cli) · [Cursor](#cursor)
-
-### Codex CLI
-
-Register the skill from the checkout.
-
-```sh
-./bin/progress install codex
-```
-
-Start a new Codex session. In a second pane, run `./bin/progress view` from the Still Running checkout.
-
-### Claude Code
-
-Use a Claude Code build with `ui.render` and `AbovePrompt` support. Load the plugin from the checkout.
-
-```sh
-claude --plugin-dir "$PWD"
-```
-
-Bars appear above the prompt.
+Keep the checkout in place so the registered skill and renderers can find the bundled helper.
 
 ### Pi
 
@@ -79,7 +85,7 @@ Start a new Cursor agent session. In a second pane, run `./bin/progress view` fr
 
 ## Try it
 
-For an agent that uses the standalone viewer, run `./bin/progress view` from the Still Running checkout in a second terminal pane. Then ask your agent to do a task with measurable progress. The installed skill tells the agent when to call `progress` and how to keep the bar updated.
+If your agent uses the standalone viewer, open it in a second terminal pane using the command in your agent’s setup section. Then ask the agent to do a task with measurable progress. The installed skill tells the agent when to call `progress` and how to keep the bar updated.
 
 For downloads, try “Download this file and show me a progress bar: `<URL>`.” When the expected size is known, the skill tells the agent to start the download and use `progress watch` to show bytes transferred and transfer speed.
 
@@ -93,7 +99,7 @@ For downloads, try “Download this file and show me a progress bar: `<URL>`.”
 
 ## Commands
 
-The skill calls these commands for agent-driven work. To run them yourself, use `./bin/progress` from the checkout.
+The skill calls these commands for agent-driven work. To run them yourself, use `bin/progress` from the installed plugin directory or the checkout.
 
 | Command | What it does |
 |---|---|

@@ -1,0 +1,10 @@
+{
+  "name": "still-running",
+  "interface": { "displayName": "Still Running" },
+  "plugins": [
+    {
+      "name": "still-running",
+      "source": { "source": "local", "path": "./" }
+    }
+  ]
+}

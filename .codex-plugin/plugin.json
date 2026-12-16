@@ -1,0 +1,14 @@
+{
+  "name": "still-running",
+  "version": "0.1.0",
+  "description": "Live terminal progress bars for long-running coding agent tasks.",
+  "author": { "name": "nivp" },
+  "repository": "https://github.com/nivp/still-running",
+  "license": "MIT",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Still Running",
+    "shortDescription": "Live progress bars for downloads and batch jobs",
+    "category": "Developer Tools"
+  }
+}
