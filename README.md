@@ -32,9 +32,19 @@ claude plugin install progress-band@progress-band
 
 Start a new Claude Code session. Bars appear above the prompt.
 
+### Pi
+
+Install the package directly from Git. Pi loads the bundled skill and extension together.
+
+```sh
+pi install git:git@github.com:nivp/still-running.git
+```
+
+Start a new Pi session. Bars appear above the editor.
+
 ### Checkout-based setup
 
-For Pi, opencode, Gemini CLI, or Cursor, clone Still Running once before following your agent’s steps.
+For opencode, Gemini CLI, or Cursor, clone Still Running once before following your agent’s steps.
 
 ```sh
 git clone git@github.com:nivp/still-running.git
@@ -42,16 +52,6 @@ cd still-running
 ```
 
 Keep the checkout in place so the registered skill and renderers can find the bundled helper.
-
-### Pi
-
-Register the skill and Pi extension from the checkout.
-
-```sh
-./bin/progress install pi
-```
-
-Start a new Pi session. Bars appear above the editor.
 
 ### opencode 1.x
 
