@@ -21,7 +21,7 @@ Keep the checkout where you installed it. The installer links `progress` into `~
 | Claude Code | Above the prompt | `/plugin install progress-band --marketplace nivp/still-running` or `claude --plugin-dir /path/to/still-running`. Requires a build with `ui.render` and `AbovePrompt` support. |
 | Pi | Above the editor | `progress install pi` or `pi install git:nivp/still-running`. Run the helper installer if you also need `progress` on your `PATH`. |
 | opencode 1.x | At the bottom of the TUI | `progress install opencode` registers the plugin in `tui.json`. |
-| Codex CLI | Split pane | `progress install codex`. See the sandbox setup below. |
+| Codex CLI | Split pane | `progress install codex`. The helper uses a private temporary directory by default. |
 | Gemini CLI | Split pane | `progress install gemini`. |
 | Cursor | Split pane | Run `progress install cursor --project` in the project to add a rule under `.cursor/rules/`. |
 
@@ -38,23 +38,20 @@ The demo shows a sample job running in Codex CLI shell mode (`!`) and its progre
 
 ![Codex CLI shell mode running a sample job while the progress viewer advances to 100%](docs/media/progress-demo.gif)
 
-### Codex CLI sandbox setup
+### Downloads
 
-If Codex cannot write to `~/.codex/progress`, give it and the viewer the same writable directory. Start Codex in one pane:
-
-```sh
-progress_dir=$(mktemp -d /tmp/progress-band.XXXXXX)
-printf '%s\n' "$progress_dir"
-PROGRESS_BAND_DIR="$progress_dir" codex --sandbox workspace-write
-```
-
-In the viewer pane, substitute the path printed above:
+Still Running hooks into downloads through `progress watch`. It follows the output file as bytes arrive and shows progress against a known total and the transfer rate. It works with `curl` and other downloaders that write to disk.
 
 ```sh
-PROGRESS_BAND_DIR=/tmp/progress-band.REPLACE_ME progress view
+curl --fail --location "$url" --output download.bin &
+download_pid=$!
+progress watch download "Downloading data" download.bin "$total_bytes" --pid "$download_pid"
+wait "$download_pid"
 ```
 
-Ask Codex to run the two commands from **Try it**. The viewer should show 50% and then mark the task complete.
+Set `url` and `total_bytes` to the download URL and expected file size before running the example.
+
+![A real download advancing in the progress viewer as bytes arrive](docs/media/download-demo.gif)
 
 ## Commands
 
@@ -70,7 +67,9 @@ Ask Codex to run the two commands from **Try it**. The viewer should show 50% an
 
 ## Where progress lives
 
-The helper detects the agent from its parent processes or environment and writes one JSON file per task under that agent's config directory in `progress/`. When detection fails, it uses `~/.progress-band`. Use `PROGRESS_BAND_AGENT` to force the agent, or `PROGRESS_BAND_DIR` to choose the state directory directly. Pass the same directory to the renderer when using an override.
+The helper detects the agent from its parent processes or environment and writes one JSON file per task. Codex uses a private per-user directory under the system temporary directory, which works with its default writable sandbox. Most other agents use `progress/` in their config directory. If detection fails, the helper uses `~/.progress-band`.
+
+Run `progress where` to see the state location. Use `PROGRESS_BAND_AGENT` to force the agent, or set `PROGRESS_BAND_DIR` for both the helper and renderer to choose a custom directory.
 
 Finished and failed tasks expire after 20 seconds. Running tasks expire after 30 minutes without an update. The helper prunes expired files when it updates a task, and the standalone viewer also prunes the writable directories it watches. Native renderers show up to four bars, and the standalone viewer shows up to eight.
 

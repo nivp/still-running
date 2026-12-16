@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""progress: feed progress-band. State lives in <agent config dir>/progress/<id>.json, where the
-agent (claude, codex, gemini, opencode, cursor, pi) is auto-detected; see `progress where`.
+"""progress: feed progress-band. The helper detects the agent and chooses its state directory.
+Run `progress where` to see the directory and detected agent.
 
   progress set ID LABEL [--value N] [--max M] [--text T]   create/update a bar (omit --value = spinner)
   progress done ID [LABEL]                                 mark finished (bar lingers ~20s)
@@ -26,6 +26,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from contextlib import contextmanager
 
@@ -125,16 +126,23 @@ def detect_agent():
 
 @functools.lru_cache(maxsize=None)
 def state_dir(agent=None):
-    """Where this agent's progress files live: <agent config dir>/progress."""
+    """Where this agent's progress files live."""
     explicit = os.environ.get("PROGRESS_BAND_DIR")
     if explicit:
         return explicit
     agent = agent or detect_agent()
+    if agent == "codex":
+        return codex_state_dir()
     return os.path.join(AGENTS[agent][0](), "progress") if agent else SHARED
 
 
+def codex_state_dir():
+    # Codex's default workspace sandbox allows temporary files, but can block CODEX_HOME.
+    return os.path.join(tempfile.gettempdir(), f"still-running-codex-{os.getuid()}")
+
+
 def all_dirs():
-    return [os.path.join(c(), "progress") for c, _, _ in AGENTS.values()] + [SHARED]
+    return [codex_state_dir(), *(os.path.join(c(), "progress") for c, _, _ in AGENTS.values()), SHARED]
 
 
 def path(i):
@@ -146,6 +154,12 @@ def state_lock(directory):
     with open(os.path.join(directory, ".lock"), "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         yield
+
+
+def check_codex_state_dir(directory):
+    stat = os.lstat(directory)
+    if os.path.islink(directory) or stat.st_uid != os.getuid() or stat.st_mode & 0o077:
+        raise PermissionError(f"Codex state directory must be private and owned by you: {directory}")
 
 
 def expired(task, now):
@@ -175,7 +189,9 @@ def prune(directory, keep=None):
 
 def write(i, reset=False, **kw):
     directory = state_dir()
-    os.makedirs(directory, exist_ok=True)
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    if directory == codex_state_dir():
+        check_codex_state_dir(directory)
     p = path(i)
     with state_lock(directory):
         prune(directory, keep=p)
@@ -223,8 +239,11 @@ def alive(pid):
         return False
 
 
-def gb(n):
-    return f"{n/1e9:.1f} GB"
+def format_bytes(n):
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1000 or unit == "GB":
+            return f"{n:.0f} B" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1000
 
 
 def opt(args, name):
@@ -300,15 +319,19 @@ def view(once):
         while True:
             explicit = os.environ.get("PROGRESS_BAND_DIR")
             dirs = [explicit] if explicit else all_dirs()
+            readable = []
             for directory in dirs:
                 if not os.path.isdir(directory):
                     continue
                 try:
+                    if directory == codex_state_dir():
+                        check_codex_state_dir(directory)
+                    readable.append(directory)
                     with state_lock(directory):
                         prune(directory)
                 except OSError:
                     pass  # the viewer can still display read-only state
-            tasks = load_tasks(dirs)
+            tasks = load_tasks(readable)
             lines = render(tasks, shutil.get_terminal_size((80, 24)).columns, spin) or ["\x1b[2mno active tasks\x1b[0m"]
             if once:
                 print("\n".join(lines))
@@ -440,7 +463,10 @@ def main():
         write(i, status="done" if cmd == "done" else "failed", **kw)
     elif cmd == "rm":
         try:
-            with state_lock(state_dir()):
+            directory = state_dir()
+            if directory == codex_state_dir():
+                check_codex_state_dir(directory)
+            with state_lock(directory):
                 os.remove(path(i))
         except FileNotFoundError:
             pass
@@ -462,7 +488,7 @@ def main():
             dt = now - hist[0][0]
             mbps = (s - hist[0][1]) * 8 / 1e6 / dt if dt > 0 else 0.0
             write(i, label=label, status="running", value=min(s, total), max=total,
-                  valueText=f"{gb(s)} / {gb(total)} · {mbps:,.0f} Mbps")
+                  valueText=f"{format_bytes(s)} / {format_bytes(total)} · {mbps:,.1f} Mbps")
             if s >= total or (pid and not alive(pid)):
                 time.sleep(1)
                 write(i, status="done" if size(target) >= total * 0.99 or not pid else "failed")
