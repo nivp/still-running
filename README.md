@@ -34,7 +34,9 @@ progress set demo "Processing files" --value 1 --max 2
 progress done demo
 ```
 
-![Animated terminal demo showing a download progress bar advancing from 0% to 100% and getting a completion check mark](docs/media/progress-demo.gif)
+The demo shows a sample job running in Codex CLI shell mode (`!`) and its progress updating in a separate terminal pane.
+
+![Codex CLI shell mode running a sample job while the progress viewer advances to 100%](docs/media/progress-demo.gif)
 
 ### Codex CLI sandbox setup
 
