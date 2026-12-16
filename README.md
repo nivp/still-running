@@ -4,26 +4,89 @@ Live terminal progress bars for coding agents. Follow downloads, commands that r
 
 ![Still Running terminal viewer showing a download at 56% and a completed test run](docs/media/progress-view.png)
 
-## Install
+## Installation
 
-On Linux or macOS, clone the repository and run the installer with Python 3 available:
+You’ll need Python 3 on Linux or macOS and SSH access to this repository. Clone it once, then follow the steps for your agent.
 
 ```sh
 git clone git@github.com:nivp/still-running.git
 cd still-running
-./bin/progress install codex   # or: pi opencode gemini cursor all
 ```
 
-Keep the checkout where you installed it. The installer links `progress` into `~/.local/bin` and links the shared skill into `~/.agents/skills` for Codex, Pi, opencode, and Gemini. Add `~/.local/bin` to your `PATH` and start a new agent session.
+The installer links `progress` into `~/.local/bin`. If that directory is missing from your `PATH`, add this line to your shell’s startup file and open a new terminal. Keep the checkout in place so the links continue to work.
 
-| Agent | Where bars appear | Setup |
-|---|---|---|
-| Claude Code | Above the prompt | `/plugin install progress-band --marketplace nivp/still-running` or `claude --plugin-dir /path/to/still-running`. Requires a build with `ui.render` and `AbovePrompt` support. |
-| Pi | Above the editor | `progress install pi` or `pi install git:nivp/still-running`. Run the helper installer if you also need `progress` on your `PATH`. |
-| opencode 1.x | At the bottom of the TUI | `progress install opencode` registers the plugin in `tui.json`. |
-| Codex CLI | Split pane | `progress install codex`. The helper uses a private temporary directory by default. |
-| Gemini CLI | Split pane | `progress install gemini`. |
-| Cursor | Split pane | Run `progress install cursor --project` in the project to add a rule under `.cursor/rules/`. |
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+[Codex CLI](#codex-cli) · [Claude Code](#claude-code) · [Pi](#pi) · [opencode](#opencode-1x) · [Gemini CLI](#gemini-cli) · [Cursor](#cursor)
+
+### Codex CLI
+
+Install the helper and skill from the checkout.
+
+```sh
+./bin/progress install codex
+```
+
+Start a new Codex session and run `progress view` in a second terminal pane.
+
+### Claude Code
+
+Use a Claude Code build with `ui.render` and `AbovePrompt` support. Install the helper and load the plugin from the checkout.
+
+```sh
+./bin/progress install claude
+claude --plugin-dir "$PWD"
+```
+
+Bars appear above the prompt.
+
+### Pi
+
+Install the helper, skill, and Pi extension from the checkout.
+
+```sh
+./bin/progress install pi
+```
+
+Start a new Pi session. Bars appear above the editor.
+
+### opencode 1.x
+
+Install the helper and skill, and register the TUI plugin from the checkout.
+
+```sh
+./bin/progress install opencode
+```
+
+Restart opencode. Bars appear at the bottom of the terminal UI.
+
+### Gemini CLI
+
+Install the helper and skill from the checkout.
+
+```sh
+./bin/progress install gemini
+```
+
+Start a new Gemini session and run `progress view` in a second terminal pane.
+
+### Cursor
+
+Install the helper once from the checkout.
+
+```sh
+./bin/progress install cursor
+```
+
+In each project where you want the agent to use progress bars, add the project rule.
+
+```sh
+progress install cursor --project
+```
+
+Start a new Cursor agent session and run `progress view` in a second terminal pane.
 
 ## Try it
 
