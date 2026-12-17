@@ -60,11 +60,7 @@ Install the extension directly from Git. Gemini CLI loads the bundled skill when
 gemini extensions install git@github.com:nivp/still-running.git
 ```
 
-In a second terminal pane, run the bundled viewer.
-
-```sh
-~/.gemini/extensions/still-running/bin/progress view
-```
+Start a new Gemini session. The skill tells the agent to show progress in the running command’s output.
 
 ### Cursor
 
@@ -80,11 +76,11 @@ From the project where you want to use progress bars, run the bundled installer.
 /path/to/still-running/bin/progress install cursor --project
 ```
 
-Start a new Cursor agent session. In a second pane, run `./bin/progress view` from the Still Running checkout.
+Start a new Cursor agent session. The project rule tells the agent to show progress in the running command’s output.
 
 ## Try it
 
-If your agent uses the standalone viewer, open it in a second terminal pane using the command in your agent’s setup section. Then ask the agent to do a task with measurable progress. The installed skill tells the agent when to call `progress` and how to keep the bar updated.
+Ask your agent to do a task with measurable progress. The installed skill tells the agent when to call `progress` and how to keep the bar updated. In Gemini CLI and Cursor, the updates appear in command output. For Codex CLI, start the split-pane viewer from its setup section.
 
 For downloads, try “Download this file and show me a progress bar: `<URL>`.” When the expected size is known, the skill tells the agent to start the download and use `progress watch` to show bytes transferred and transfer speed.
 
@@ -100,6 +96,8 @@ For downloads, try “Download this file and show me a progress bar: `<URL>`.”
 
 The skill calls these commands for agent-driven work. To run them yourself, use `bin/progress` from the installed plugin directory or the checkout.
 
+Pass `--inline` before `set`, `done`, `fail`, `watch`, or `run` to print progress in the current command output.
+
 | Command | What it does |
 |---|---|
 | `progress set ID LABEL [--value N] [--max M] [--text T]` | Create or update a bar. Start a new task without `--value` for a spinner. |
@@ -112,7 +110,7 @@ The skill calls these commands for agent-driven work. To run them yourself, use 
 
 ## Where progress lives
 
-The helper detects the agent from its parent processes or environment and writes one JSON file per task. Codex uses a private per-user directory under the system temporary directory, which works with its default writable sandbox. Most other agents use `progress/` in their config directory. If detection fails, the helper uses `~/.progress-band`.
+Inline progress goes straight to command output. For a renderer, the helper detects the agent and writes one JSON file per task. Codex uses a private per-user directory under the system temporary directory, which works with its default writable sandbox. Other agents use `progress/` in their config directory. If detection fails, the helper uses `~/.progress-band`.
 
 Run `./bin/progress where` from the checkout to see the state location. Use `PROGRESS_BAND_AGENT` to force the agent, or set `PROGRESS_BAND_DIR` for both the helper and renderer to choose a custom directory.
 

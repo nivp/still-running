@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """progress: feed progress-band. The helper detects the agent and chooses its state directory.
 Run `progress where` to see the directory and detected agent.
+Prefix set, done, fail, watch, or run with --inline to print progress in the current command output.
 
   progress set ID LABEL [--value N] [--max M] [--text T]   create/update a bar (omit --value = spinner)
   progress done ID [LABEL]                                 mark finished (bar lingers ~20s)
@@ -288,7 +289,7 @@ def load_tasks(dirs):
     return sorted(found, key=lambda t: t["id"])
 
 
-def render(tasks, width, spin):
+def render(tasks, width, spin, colorize=True):
     lines = []
     for t in tasks[:8]:
         st = t.get("status", "running")
@@ -308,7 +309,11 @@ def render(tasks, width, spin):
             n = int(round(f * bw))
             bar = "\u2588" * n + "\u2591" * (bw - n)
             pct = f" {int(f * 100):3d}%"
-        lines.append(f"{label} \x1b[{color}m{bar}\x1b[0m{pct}" + (f" \x1b[2m{text}\x1b[0m" if text else ""))
+        if colorize:
+            bar = f"\x1b[{color}m{bar}\x1b[0m"
+            if text:
+                text = f"\x1b[2m{text}\x1b[0m"
+        lines.append(f"{label} {bar}{pct}" + (f" {text}" if text else ""))
     if len(tasks) > 8:
         lines.append(f"\x1b[2m+{len(tasks) - 8} more tasks\x1b[0m")
     return lines
@@ -408,7 +413,6 @@ def install(args):
             _enable_opencode_tui(cfg, os.path.join(ROOT, "opencode", "plugins", "progress-band", "tui.tsx"))
         elif t == "cursor" and not project:
             print(f"cursor   run `{helper} install cursor --project` from the project directory")
-            print(f"         run `{helper} view` in a second pane")
         elif t == "cursor":
             rules = os.path.join(os.getcwd(), ".cursor", "rules")
             dst = os.path.join(rules, "progress-band.mdc")
@@ -423,13 +427,18 @@ def install(args):
                             f"alwaysApply: true\n---\n\n"
                             f"Set the helper path to this bundled copy: {helper}\n\n{body}\n")
                 print(f"wrote    {dst}")
-        else:
+        elif t != "gemini":
             print(f"{t:<8} run `{helper} view` in a split pane or tmux window")
     return 0
 
 
 def main():
     a = sys.argv[1:]
+    inline = bool(a and a[0] == "--inline")
+    if inline:
+        a = a[1:]
+        if not a or a[0] not in ("set", "done", "fail", "watch", "run"):
+            raise ValueError("--inline requires set, done, fail, watch, or run")
     if a and a[0] == "view":
         return view("--once" in a)
     if a and a[0] == "install":
@@ -443,6 +452,21 @@ def main():
         return 2
     cmd, i = a[0], a[1]
     rest = a[2:]
+    task = {"id": i}
+    last_line = None
+
+    def update(reset=False, **fields):
+        nonlocal last_line
+        if not inline:
+            write(i, reset=reset, **fields)
+            return
+        task.update(fields)
+        width = shutil.get_terminal_size((80, 24)).columns
+        line = render([task], width, 0, colorize=False)[0]
+        if line != last_line:
+            print(line, file=sys.stderr, flush=True)
+            last_line = line
+
     if cmd == "set":
         v, m, t = opt(rest, "--value"), opt(rest, "--max"), opt(rest, "--text")
         kw = {"label": rest[0]} if rest else {}
@@ -456,10 +480,10 @@ def main():
             raise ValueError("--max must be positive")
         if t is not None:
             kw["valueText"] = t
-        write(i, status="running", **kw)
+        update(status="running", **kw)
     elif cmd in ("done", "fail"):
         kw = {"label": rest[0]} if rest else {}
-        write(i, status="done" if cmd == "done" else "failed", **kw)
+        update(status="done" if cmd == "done" else "failed", **kw)
     elif cmd == "rm":
         try:
             directory = state_dir()
@@ -486,25 +510,25 @@ def main():
                 hist.pop(0)
             dt = now - hist[0][0]
             mbps = (s - hist[0][1]) * 8 / 1e6 / dt if dt > 0 else 0.0
-            write(i, label=label, status="running", value=min(s, total), max=total,
-                  valueText=f"{format_bytes(s)} / {format_bytes(total)} · {mbps:,.1f} Mbps")
+            update(label=label, status="running", value=min(s, total), max=total,
+                   valueText=f"{format_bytes(s)} / {format_bytes(total)} · {mbps:,.1f} Mbps")
             if s >= total or (pid and not alive(pid)):
                 time.sleep(1)
-                write(i, status="done" if size(target) >= total * 0.99 or not pid else "failed")
+                update(status="done" if size(target) >= total * 0.99 or not pid else "failed")
                 break
             time.sleep(2)
     elif cmd == "run":
         if len(rest) < 3 or rest[1] != "--":
             raise ValueError("run requires LABEL -- CMD [ARG ...]")
         label, argv = rest[0], rest[2:]
-        write(i, reset=True, label=label, status="running")
-        pct = re.compile(r"(\d{1,3})%")
+        update(reset=True, label=label, status="running")
+        pct = re.compile(r"(?<![\d.])(\d{1,3}(?:\.\d+)?)%")
         frac = re.compile(r"(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)")
         rate = re.compile(r"(\d+(?:\.\d+)?\s?[A-Za-z]*/s|\d+(?:\.\d+)?\s?s/[A-Za-z]+)(?=[\]\s,]|$)")
         try:
             p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         except OSError as error:
-            write(i, status="failed")
+            update(status="failed")
             print(f"progress: {error}", file=sys.stderr)
             return 127 if isinstance(error, FileNotFoundError) else 126
         buf, last = b"", 0.0
@@ -516,19 +540,19 @@ def main():
             sys.stdout.buffer.flush()
             buf = (buf + c)[-4096:]
             line = re.split(rb"[\r\n]", buf.rstrip(b"\r\n"))[-1].decode("utf-8", "replace")
-            if time.time() - last > 0.5:
+            if time.monotonic() - last > (2 if inline else 0.5):
                 m = frac.search(line)
                 q = pct.search(line)
                 r = rate.search(line.split("[")[-1]) if "[" in line else None
                 sp = f" · {r.group(1).replace(' ', '')}" if r else ""
                 if m and float(m.group(2)) > 0:
-                    write(i, value=float(m.group(1)), max=float(m.group(2)), valueText=f"{m.group(1)} of {m.group(2)}{sp}")
-                    last = time.time()
+                    update(value=float(m.group(1)), max=float(m.group(2)), valueText=f"{m.group(1)} of {m.group(2)}{sp}")
+                    last = time.monotonic()
                 elif q:
-                    write(i, value=float(q.group(1)), max=100.0, valueText=f"{q.group(1)}%{sp}")
-                    last = time.time()
+                    update(value=float(q.group(1)), max=100.0, valueText=f"{q.group(1)}%{sp}")
+                    last = time.monotonic()
         rc = p.wait()
-        write(i, status="done" if rc == 0 else "failed")
+        update(status="done" if rc == 0 else "failed")
         return rc if rc >= 0 else 128 - rc
     else:
         print(__doc__)
