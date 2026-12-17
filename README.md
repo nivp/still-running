@@ -64,19 +64,13 @@ Start a new Gemini session. The skill tells the agent to show progress in the ru
 
 ### Cursor
 
-Clone Still Running once and keep the checkout in place.
+Install Still Running into Cursor’s local plugin directory.
 
 ```sh
-git clone git@github.com:nivp/still-running.git
+git clone git@github.com:nivp/still-running.git "$HOME/.cursor/plugins/local/still-running"
 ```
 
-From the project where you want to use progress bars, run the bundled installer. Substitute the path to your Still Running checkout.
-
-```sh
-/path/to/still-running/bin/progress install cursor --project
-```
-
-Start a new Cursor agent session. The project rule tells the agent to show progress in the running command’s output.
+Restart Cursor or start a new Cursor CLI session. The bundled skill shows progress in the agent’s command output.
 
 ## Try it
 

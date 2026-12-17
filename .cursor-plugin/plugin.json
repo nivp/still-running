@@ -1,0 +1,10 @@
+{
+  "name": "still-running",
+  "displayName": "Still Running",
+  "version": "0.1.0",
+  "description": "Live progress bars in Cursor agent command output.",
+  "author": { "name": "nivp" },
+  "repository": "https://github.com/nivp/still-running",
+  "license": "MIT",
+  "skills": "./skills/"
+}
