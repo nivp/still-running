@@ -42,26 +42,26 @@ pi install git:git@github.com:nivp/still-running.git
 
 Start a new Pi session. Bars appear above the editor.
 
+### opencode 1.x
+
+Install directly from Git with OpenCode 1.19.6 or later in the 1.x series. OpenCode registers the skill and TUI plugin together.
+
+```sh
+opencode plugin 'progress-band@git+ssh://git@github.com/nivp/still-running.git' --global
+```
+
+Restart OpenCode. Bars appear at the bottom of the terminal UI.
+
 ### Checkout-based setup
 
-For opencode, Gemini CLI, or Cursor, clone Still Running once before following your agent’s steps.
+For Gemini CLI or Cursor, clone Still Running once before following your agent’s steps.
 
 ```sh
 git clone git@github.com:nivp/still-running.git
 cd still-running
 ```
 
-Keep the checkout in place so the registered skill and renderers can find the bundled helper.
-
-### opencode 1.x
-
-Register the skill and TUI plugin from the checkout.
-
-```sh
-./bin/progress install opencode
-```
-
-Restart opencode. Bars appear at the bottom of the terminal UI.
+Keep the checkout in place so the registered skill can find the bundled helper.
 
 ### Gemini CLI
 
