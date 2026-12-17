@@ -74,9 +74,9 @@ Restart Cursor or start a new Cursor CLI session. The bundled skill shows progre
 
 ## Try it
 
-Ask your agent to do a task with measurable progress. The installed skill tells the agent when to call `progress` and how to keep the bar updated. In Gemini CLI and Cursor, the updates appear in command output. For Codex CLI, start the split-pane viewer from its setup section.
+Ask your agent to do a task with measurable progress. The [bundled skill](skills/progress-band/SKILL.md) tells the agent when to show a bar and how to keep it updated. In Gemini CLI and Cursor, updates appear in the agent’s command output. For Codex CLI, start the viewer from its setup section.
 
-For downloads, try “Download this file and show me a progress bar: `<URL>`.” When the expected size is known, the skill tells the agent to start the download and use `progress watch` to show bytes transferred and transfer speed.
+For downloads, try “Download this file and show me a progress bar: `<URL>`.” With a known file size, the skill lets the agent show bytes transferred and transfer speed.
 
 ### Download a file
 
@@ -84,34 +84,16 @@ For downloads, try “Download this file and show me a progress bar: `<URL>`.”
 
 ### Track a batch command
 
-![Codex uses progress run to verify 24 file checksums and show the completed count](docs/media/checksum-demo.gif)
-
-## Commands
-
-The skill calls these commands for agent-driven work. To run them yourself, use `bin/progress` from the installed plugin directory or the checkout.
-
-Pass `--inline` before `set`, `done`, `fail`, `watch`, or `run` to print progress in the current command output.
-
-| Command | What it does |
-|---|---|
-| `progress set ID LABEL [--value N] [--max M] [--text T]` | Create or update a bar. Start a new task without `--value` for a spinner. |
-| `progress done ID [LABEL]` / `progress fail ID [LABEL]` | Mark a task complete or failed. |
-| `progress rm ID` | Remove a task immediately. |
-| `progress watch ID LABEL PATH TOTAL_BYTES [--pid PID]` | Follow the size of a file or directory. |
-| `progress run ID LABEL -- CMD [ARG ...]` | Run a command, pass through its output, and read progress from tqdm, percentages, or fractions. |
-| `progress view [--once]` | Show live bars or print a single snapshot. |
-| `progress where` | Print the detected agent and state directory. |
+![Codex verifies 24 file checksums while the viewer shows the completed count](docs/media/checksum-demo.gif)
 
 ## Where progress lives
 
-Inline progress goes straight to command output. For a renderer, the helper detects the agent and writes one JSON file per task. Codex uses a private per-user directory under the system temporary directory, which works with its default writable sandbox. Other agents use `progress/` in their config directory. If detection fails, the helper uses `~/.progress-band`.
+Gemini CLI and Cursor stream progress in command output without creating task files. The Codex viewer reads task files from a private per-user temporary directory. Claude Code, Pi, and OpenCode read from `progress/` in their agent configuration directories. If agent detection fails, the helper uses `~/.progress-band`.
 
-Run `./bin/progress where` from the checkout to see the state location. Use `PROGRESS_BAND_AGENT` to force the agent, or set `PROGRESS_BAND_DIR` for both the helper and renderer to choose a custom directory.
-
-Finished and failed tasks expire after 20 seconds. Running tasks expire after 30 minutes without an update. The helper prunes expired files when it updates a task, and the standalone viewer also prunes the writable directories it watches. Native renderers show up to four bars, and the standalone viewer shows up to eight.
+File-backed bars expire 20 seconds after completion or failure, or after 30 minutes without an update while running. The helper prunes expired files on updates, and the standalone viewer prunes expired files in the writable directories it watches.
 
 ## Verification
 
 Pi, Claude Code, and opencode 1.19.6 have been tested in live sessions. In the demo, Codex CLI 0.177.4 discovered the installed skill and used it to track a download through completion in the split-pane viewer.
 
-Gemini CLI 0.74.0 installed the extension, listed the bundled skill, and ran the bundled viewer. A live Gemini agent turn and live Cursor integration remain unverified. The opencode plugin targets the 1.x TUI API.
+Gemini CLI 0.74.0 installed the extension and listed the bundled skill. The installed helper passed an inline-output smoke test. A live Gemini agent turn and live Cursor integration remain unverified. The opencode plugin targets the 1.x TUI API.
