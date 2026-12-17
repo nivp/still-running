@@ -52,28 +52,27 @@ opencode plugin 'progress-band@git+ssh://git@github.com/nivp/still-running.git' 
 
 Restart OpenCode. Bars appear at the bottom of the terminal UI.
 
-### Checkout-based setup
+### Gemini CLI
 
-For Gemini CLI or Cursor, clone Still Running once before following your agent’s steps.
+Install the extension directly from Git. Gemini CLI loads the bundled skill when you start a new session.
+
+```sh
+gemini extensions install git@github.com:nivp/still-running.git
+```
+
+In a second terminal pane, run the bundled viewer.
+
+```sh
+~/.gemini/extensions/still-running/bin/progress view
+```
+
+### Cursor
+
+Clone Still Running once and keep the checkout in place.
 
 ```sh
 git clone git@github.com:nivp/still-running.git
-cd still-running
 ```
-
-Keep the checkout in place so the registered skill can find the bundled helper.
-
-### Gemini CLI
-
-Register the skill from the checkout.
-
-```sh
-./bin/progress install gemini
-```
-
-Start a new Gemini session. In a second pane, run `./bin/progress view` from the Still Running checkout.
-
-### Cursor
 
 From the project where you want to use progress bars, run the bundled installer. Substitute the path to your Still Running checkout.
 
@@ -123,4 +122,4 @@ Finished and failed tasks expire after 20 seconds. Running tasks expire after 30
 
 Pi, Claude Code, and opencode 1.19.6 have been tested in live sessions. In the demo, Codex CLI 0.177.4 discovered the installed skill and used it to track a download through completion in the split-pane viewer.
 
-Gemini CLI and Cursor have detection smoke tests. Live agent integration for those two remains unverified. The opencode plugin targets the 1.x TUI API.
+Gemini CLI 0.74.0 installed the extension, listed the bundled skill, and ran the bundled viewer. A live Gemini agent turn and live Cursor integration remain unverified. The opencode plugin targets the 1.x TUI API.
