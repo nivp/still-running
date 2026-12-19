@@ -22,9 +22,9 @@ In **Gemini CLI and Cursor**, prefix every progress command below with `--inline
    ```
    Get the total from the Hub API (sum of siblings sizes) or a size listing. The watcher marks done when the size is reached, failed if the PID dies early.
    In PowerShell, start the downloader with `Start-Process -PassThru`, pass the returned process’s `.Id` to `watch`, then use `.WaitForExit()` and check `.ExitCode`.
-2. **Command that prints progress (tqdm, "45%", "3/10")** — wrap it and keep its usual output flags. For noisy work, pass `--log` with a new writable log path. The helper saves full output and reports the exit status and a short tail on failure. Read the log only if you need more detail.
+2. **Command that prints progress (tqdm, "45%", "3/10")** — wrap it and keep its usual output flags. Choose `--quiet` when you only need a short result. The helper keeps the bar active, saves full output to a temporary log, and reports the exit status, log path, and a short tail on failure. Read the log if you need more detail. Use `--log FILE` if you need to choose the path.
    ```bash
-   "$progress_cli" run train "Training" --log "$log_path" -- python train.py
+   "$progress_cli" run train "Training" --quiet -- python train.py
    ```
    Keep the project’s normal flags, including `pytest -q` when appropriate. If quiet output contains no intermediate measurements, use the wrapper’s indeterminate bar or report milestones you can measure independently.
 3. **Steps you drive yourself** — update at milestones:

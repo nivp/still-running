@@ -9,8 +9,9 @@ Prefix set, done, fail, watch, or run with --inline to print progress in the cur
   progress rm ID                                           remove immediately
   progress watch ID LABEL PATH TOTAL_BYTES [--pid PID]     poll a path's size (file or dir) against a
                                                            total; ends when full or PID exits
-  progress run ID LABEL [--log FILE] -- CMD...             track progress and preserve the exit code
-                                                           with --log, save output and print a short result
+  progress run ID LABEL [--quiet] [--log FILE] -- CMD...   track progress and preserve the exit code
+                                                           with --quiet, save output to a temporary log
+                                                           with --log, choose the log path yourself
   progress view [--once]                                   live bars in this terminal (all agents); run it in a
                                                            split pane for harnesses with no native renderer
   progress where                                           show the detected agent and state directory
@@ -518,11 +519,16 @@ def install(args):
     return 0
 
 
-def run_command(argv, label, update, log_path):
+def run_command(argv, label, update, quiet, log_path):
     pct = re.compile(r"(?<![\d.])(\d{1,3}(?:\.\d+)?)%")
     frac = re.compile(r"(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)")
     rate = re.compile(r"(\d+(?:\.\d+)?\s?[A-Za-z]*/s|\d+(?:\.\d+)?\s?s/[A-Za-z]+)(?=[\]\s,]|$)")
-    destination = open(log_path, "x+b") if log_path is not None else nullcontext(sys.stdout.buffer)
+    if log_path is not None:
+        destination = open(log_path, "x+b")
+    elif quiet:
+        destination = tempfile.NamedTemporaryFile(mode="w+b", prefix="still-running-", suffix=".log", delete=False)
+    else:
+        destination = nullcontext(sys.stdout.buffer)
     with destination as output:
         update(reset=True, label=label, status="running")
         try:
@@ -559,8 +565,8 @@ def run_command(argv, label, update, log_path):
         rc = child.wait()
         exit_code = rc if rc >= 0 else 128 - rc
         update(status="done" if rc == 0 else "failed")
-        if log_path is not None:
-            print(f"Command exited with status {exit_code}. Log: {log_path}", flush=True)
+        if quiet or log_path is not None:
+            print(f"Command exited with status {exit_code}. Log: {output.name}", flush=True)
             if rc:
                 output.seek(max(0, output.tell() - 4096))
                 tail = output.read().decode("utf-8", "replace").splitlines()[-20:]
@@ -664,13 +670,16 @@ def main():
             time.sleep(2)
     elif cmd == "run":
         if "--" not in rest:
-            raise ValueError("run requires LABEL [--log FILE] -- CMD [ARG ...]")
+            raise ValueError("run requires LABEL [--quiet] [--log FILE] -- CMD [ARG ...]")
         separator = rest.index("--")
         options, argv = rest[1:separator], rest[separator + 1:]
+        quiet = "--quiet" in options
+        if quiet:
+            options.remove("--quiet")
         log_path = opt(options, "--log")
         if separator < 1 or options or not argv:
-            raise ValueError("run requires LABEL [--log FILE] -- CMD [ARG ...]")
-        return run_command(argv, rest[0], update, log_path)
+            raise ValueError("run requires LABEL [--quiet] [--log FILE] -- CMD [ARG ...]")
+        return run_command(argv, rest[0], update, quiet, log_path)
     else:
         print(__doc__)
         return 2
