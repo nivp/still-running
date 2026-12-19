@@ -4,6 +4,15 @@ Live terminal progress bars for coding agents. Follow downloads, commands that r
 
 ![Still Running terminal viewer showing a download at 56% and a completed test run](docs/media/progress-view.png)
 
+## Contents
+
+- [Try it](#try-it)
+  - [Download a file](#download-a-file)
+  - [Track a batch command](#track-a-batch-command)
+- [Installation](#installation)
+- [Where progress lives](#where-progress-lives)
+- [Verification](#verification)
+
 ## Try it
 
 Ask your agent to do a task with measurable progress. The [bundled skill](skills/progress-band/SKILL.md) tells the agent when to show a bar and how to keep it updated. In Gemini CLI and Cursor, updates appear in the agent’s command output. For Codex CLI, start the viewer from its setup section.
