@@ -25,7 +25,7 @@ For downloads, try “Download this file and show me a progress bar: `<URL>`.”
 
 ### Track a batch command
 
-![A user asks Codex to run a test suite, and the live progress bar counts passing tests](docs/media/test-demo.gif)
+![A user asks Codex to run the tests. Codex discovers pytest and shows a live progress bar.](docs/media/test-demo.gif)
 
 ## Installation
 
