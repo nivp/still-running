@@ -1,5 +1,5 @@
 {
   "name": "still-running",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Live terminal progress bars for downloads and long-running Gemini CLI tasks."
 }

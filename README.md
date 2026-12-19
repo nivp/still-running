@@ -10,6 +10,7 @@ Live terminal progress bars for coding agents. Follow downloads, commands that r
   - [Download a file](#download-a-file)
   - [Track a batch command](#track-a-batch-command)
 - [Installation](#installation)
+- [Context consumption](#context-consumption)
 - [Where progress lives](#where-progress-lives)
 - [Verification](#verification)
 
@@ -108,6 +109,14 @@ git clone git@github.com:nivp/still-running.git "$HOME/.cursor/plugins/local/sti
 ```
 
 Restart Cursor or start a new Cursor CLI session. The bundled skill shows progress in the agent’s command output.
+
+## Context consumption
+
+The skill tells the agent how to track progress while a command runs, so the agent can focus on the result. For noisy commands, the agent can choose `--quiet`. Still Running keeps the progress bar visible, saves the full output to a temporary log, and gives the agent the exit status and log path. On failure, it also shows a short excerpt from the end of the log.
+
+The agent keeps the command’s usual flags, such as `pytest -q`. When a command reports percentages or counts, Still Running can show measured progress. When the total is unknown, it shows an indeterminate bar until the command finishes.
+
+Gemini CLI and Cursor show progress in command output, so the wrapper limits those live updates to roughly 10% milestones and completion.
 
 ## Where progress lives
 

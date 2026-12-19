@@ -11,5 +11,3 @@
    ```
 
 5. On GitHub, open **Releases → Draft a new release**, choose the existing tag, and paste the matching section from `RELEASE-NOTES.md`. Review the draft and publish it when ready.
-
-The manifests and release notes are already prepared for `0.2.0`. Run the version check and tag the commit you want to publish as `v0.2.0`.
