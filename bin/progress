@@ -9,8 +9,8 @@ Prefix set, done, fail, watch, or run with --inline to print progress in the cur
   progress rm ID                                           remove immediately
   progress watch ID LABEL PATH TOTAL_BYTES [--pid PID]     poll a path's size (file or dir) against a
                                                            total; ends when full or PID exits
-  progress run ID LABEL -- CMD...                          run CMD, scrape tqdm / "NN%" / "a/b" output
-                                                           (+ tqdm's rate) into the bar, pass output through, keep exit code
+  progress run ID LABEL [--log FILE] -- CMD...             track progress and preserve the exit code
+                                                           with --log, save output and print a short result
   progress view [--once]                                   live bars in this terminal (all agents); run it in a
                                                            split pane for harnesses with no native renderer
   progress where                                           show the detected agent and state directory
@@ -30,7 +30,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 WINDOWS = os.name == "nt"
 if WINDOWS:
@@ -518,6 +518,57 @@ def install(args):
     return 0
 
 
+def run_command(argv, label, update, log_path):
+    pct = re.compile(r"(?<![\d.])(\d{1,3}(?:\.\d+)?)%")
+    frac = re.compile(r"(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)")
+    rate = re.compile(r"(\d+(?:\.\d+)?\s?[A-Za-z]*/s|\d+(?:\.\d+)?\s?s/[A-Za-z]+)(?=[\]\s,]|$)")
+    destination = open(log_path, "x+b") if log_path is not None else nullcontext(sys.stdout.buffer)
+    with destination as output:
+        update(reset=True, label=label, status="running")
+        try:
+            child = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        except OSError as error:
+            update(status="failed")
+            print(f"progress: {error}", file=sys.stderr)
+            return 127 if isinstance(error, FileNotFoundError) else 126
+        buf, last = b"", 0.0
+        with child.stdout:
+            while True:
+                chunk = child.stdout.read1(4096)
+                if not chunk:
+                    break
+                output.write(chunk)
+                output.flush()
+                buf = (buf + chunk)[-4096:]
+                line = re.split(rb"[\r\n]", buf.rstrip(b"\r\n"))[-1].decode("utf-8", "replace")
+                now = time.monotonic()
+                if now - last <= 0.5:
+                    continue
+                m = frac.search(line)
+                q = pct.search(line)
+                r = rate.search(line.split("[")[-1]) if "[" in line else None
+                speed = r.group(1).replace(" ", "") if r else ""
+                if m and float(m.group(2)) > 0:
+                    count = f"{m.group(1)} of {m.group(2)}"
+                    detail = f"{count} · {speed}" if speed else count
+                    update(value=float(m.group(1)), max=float(m.group(2)), valueText=detail)
+                    last = now
+                elif q:
+                    update(value=float(q.group(1)), max=100.0, valueText=f"{q.group(1)}%" + (f" · {speed}" if speed else ""))
+                    last = now
+        rc = child.wait()
+        exit_code = rc if rc >= 0 else 128 - rc
+        update(status="done" if rc == 0 else "failed")
+        if log_path is not None:
+            print(f"Command exited with status {exit_code}. Log: {log_path}", flush=True)
+            if rc:
+                output.seek(max(0, output.tell() - 4096))
+                tail = output.read().decode("utf-8", "replace").splitlines()[-20:]
+                if tail:
+                    print("Last lines of command output:", *tail, sep="\n", file=sys.stderr)
+        return exit_code
+
+
 def main():
     a = sys.argv[1:]
     inline = bool(a and a[0] == "--inline")
@@ -540,13 +591,21 @@ def main():
     rest = a[2:]
     task = {"id": i}
     last_line = None
+    last_bucket = -1
 
     def update(reset=False, **fields):
-        nonlocal last_line
+        nonlocal last_line, last_bucket
         if not inline:
             write(i, reset=reset, **fields)
             return
         task.update(fields)
+        value, total = task.get("value"), task.get("max")
+        if cmd in ("run", "watch") and task["status"] == "running" and value is not None and total:
+            fraction = max(0.0, min(1.0, value / total))
+            bucket = int(round(10 * fraction, 10))
+            if bucket <= last_bucket:
+                return
+            last_bucket = bucket
         width = shutil.get_terminal_size((80, 24)).columns
         line = render([task], width, 0, colorize=False)[0]
         if line != last_line:
@@ -604,42 +663,14 @@ def main():
                 break
             time.sleep(2)
     elif cmd == "run":
-        if len(rest) < 3 or rest[1] != "--":
-            raise ValueError("run requires LABEL -- CMD [ARG ...]")
-        label, argv = rest[0], rest[2:]
-        update(reset=True, label=label, status="running")
-        pct = re.compile(r"(?<![\d.])(\d{1,3}(?:\.\d+)?)%")
-        frac = re.compile(r"(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)")
-        rate = re.compile(r"(\d+(?:\.\d+)?\s?[A-Za-z]*/s|\d+(?:\.\d+)?\s?s/[A-Za-z]+)(?=[\]\s,]|$)")
-        try:
-            p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        except OSError as error:
-            update(status="failed")
-            print(f"progress: {error}", file=sys.stderr)
-            return 127 if isinstance(error, FileNotFoundError) else 126
-        buf, last = b"", 0.0
-        while True:
-            c = p.stdout.read1(4096)
-            if not c:
-                break
-            sys.stdout.buffer.write(c)
-            sys.stdout.buffer.flush()
-            buf = (buf + c)[-4096:]
-            line = re.split(rb"[\r\n]", buf.rstrip(b"\r\n"))[-1].decode("utf-8", "replace")
-            if time.monotonic() - last > (2 if inline else 0.5):
-                m = frac.search(line)
-                q = pct.search(line)
-                r = rate.search(line.split("[")[-1]) if "[" in line else None
-                sp = f" · {r.group(1).replace(' ', '')}" if r else ""
-                if m and float(m.group(2)) > 0:
-                    update(value=float(m.group(1)), max=float(m.group(2)), valueText=f"{m.group(1)} of {m.group(2)}{sp}")
-                    last = time.monotonic()
-                elif q:
-                    update(value=float(q.group(1)), max=100.0, valueText=f"{q.group(1)}%{sp}")
-                    last = time.monotonic()
-        rc = p.wait()
-        update(status="done" if rc == 0 else "failed")
-        return rc if rc >= 0 else 128 - rc
+        if "--" not in rest:
+            raise ValueError("run requires LABEL [--log FILE] -- CMD [ARG ...]")
+        separator = rest.index("--")
+        options, argv = rest[1:separator], rest[separator + 1:]
+        log_path = opt(options, "--log")
+        if separator < 1 or options or not argv:
+            raise ValueError("run requires LABEL [--log FILE] -- CMD [ARG ...]")
+        return run_command(argv, rest[0], update, log_path)
     else:
         print(__doc__)
         return 2

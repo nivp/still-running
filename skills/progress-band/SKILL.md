@@ -22,10 +22,11 @@ In **Gemini CLI and Cursor**, prefix every progress command below with `--inline
    ```
    Get the total from the Hub API (sum of siblings sizes) or a size listing. The watcher marks done when the size is reached, failed if the PID dies early.
    In PowerShell, start the downloader with `Start-Process -PassThru`, pass the returned process’s `.Id` to `watch`, then use `.WaitForExit()` and check `.ExitCode`.
-2. **Command that prints progress (tqdm, "45%", "3/10")** — wrap it; output passes through and the exit code is kept:
+2. **Command that prints progress (tqdm, "45%", "3/10")** — wrap it and keep its usual output flags. For noisy work, pass `--log` with a new writable log path. The helper saves full output and reports the exit status and a short tail on failure. Read the log only if you need more detail.
    ```bash
-   "$progress_cli" run train "Training" -- python train.py
+   "$progress_cli" run train "Training" --log "$log_path" -- python train.py
    ```
+   Keep the project’s normal flags, including `pytest -q` when appropriate. If quiet output contains no intermediate measurements, use the wrapper’s indeterminate bar or report milestones you can measure independently.
 3. **Steps you drive yourself** — update at milestones:
    ```bash
    "$progress_cli" set build "Building" --value 2 --max 5 --text "step 2 of 5"
@@ -36,5 +37,5 @@ In **Gemini CLI and Cursor**, prefix every progress command below with `--inline
 ## Rules
 - Use a stable short ID per task and reuse it for updates. Native renderers show up to four bars, and the terminal viewer shows up to eight.
 - Always finish with `done`/`fail` (the `watch` and `run` modes do it for you); use `progress rm ID` to clear one early.
-- Don't poll the band yourself; still report results in chat as usual. It's a display for the user, not a source of truth.
+- Let the renderer show progress. Report the final result in chat and use the exit status and diagnostics to decide what to do next.
 - Skip it for quick commands (<20s).
