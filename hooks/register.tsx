@@ -14,7 +14,7 @@ export const register: Register = on => {
   let last = ''
 
   on('session.start', async ($, e, next) => {
-    const home = await $.env.get('HOME')
+    const home = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
     const config = (await $.env.get('CLAUDE_CONFIG_DIR')) || `${home}/.claude`
     // own dir first, then the shared dir `progress` falls back to when it cannot tell the agent
     const override = await $.env.get('PROGRESS_BAND_DIR')

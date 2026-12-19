@@ -9,6 +9,8 @@ The `progress` helper displays measurable work as it runs. Use inline command ou
 
 Use the `bin/progress` shipped with this skill. Resolve this `SKILL.md` to its real path, following any installation symlink. From its directory (`skills/progress-band`), go up two levels to the plugin or checkout root, then find `bin/progress`. Use an explicit helper path from the project rule if one is supplied. In the examples below, set `progress_cli` to that absolute path in the shell where you run the command. The helper detects the agent and chooses the state directory. `"$progress_cli" where` shows what it detected.
 
+On Windows, invoke the helper with `py -3 $progressCli` in PowerShell, or `python $progressCli` if only `python` is installed. Use the absolute path to `bin\progress` for `$progressCli`. Use this invocation for each example below. If `where` reports the wrong agent because it is running through Node, set `$env:PROGRESS_BAND_AGENT` to the host’s name (`claude`, `codex`, `gemini`, `opencode`, `cursor`, or `pi`) in the agent’s shell call.
+
 ## Pick the pattern
 
 In **Gemini CLI and Cursor**, prefix every progress command below with `--inline` after the helper path, for example `"$progress_cli" --inline run train "Training" -- python train.py`. Keep the shell tool call in the foreground so updates appear as it runs. For a download, start the downloader in the background within that call, run `"$progress_cli" --inline watch` in the foreground with its PID and expected byte count, then `wait` for the downloader to check its exit status. The agent runs these commands as part of the task.
@@ -19,6 +21,7 @@ In **Gemini CLI and Cursor**, prefix every progress command below with `--inline
    "$progress_cli" watch dl "Downloading MODEL" models/x 46880000000 --pid "$(cat dl.pid)"
    ```
    Get the total from the Hub API (sum of siblings sizes) or a size listing. The watcher marks done when the size is reached, failed if the PID dies early.
+   In PowerShell, start the downloader with `Start-Process -PassThru`, pass the returned process’s `.Id` to `watch`, then use `.WaitForExit()` and check `.ExitCode`.
 2. **Command that prints progress (tqdm, "45%", "3/10")** — wrap it; output passes through and the exit code is kept:
    ```bash
    "$progress_cli" run train "Training" -- python train.py

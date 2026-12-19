@@ -6,7 +6,7 @@ Live terminal progress bars for coding agents. Follow downloads, commands that r
 
 ## Installation
 
-You’ll need Python 3 on Linux or macOS and access to this GitHub repository.
+You’ll need Python 3 on Windows, Linux, or macOS and access to this GitHub repository. Run the installation commands in your usual terminal, including PowerShell on Windows.
 
 [Codex CLI](#codex-cli) · [Claude Code](#claude-code) · [Pi](#pi) · [opencode](#opencode-1x) · [Gemini CLI](#gemini-cli) · [Cursor](#cursor)
 
@@ -19,7 +19,21 @@ codex plugin marketplace add git@github.com:nivp/still-running.git
 codex plugin add still-running@still-running --json
 ```
 
-Start a new Codex session. In a second pane, run `"<installedPath>/bin/progress" view`, replacing `<installedPath>` with the path printed by the install command.
+Start a new Codex session. In a second pane, run the viewer using the path printed as `installedPath` by the install command.
+
+On Linux and macOS:
+
+```sh
+"<installedPath>/bin/progress" view
+```
+
+On Windows, run the bundled viewer through Python from PowerShell.
+
+```powershell
+py -3 '<installedPath>\bin\progress' view
+```
+
+If your Python installation provides `python` instead of `py`, use `python '<installedPath>\bin\progress' view`.
 
 ### Claude Code
 
@@ -97,3 +111,5 @@ File-backed bars expire 20 seconds after completion or failure, or after 30 minu
 Pi, Claude Code, and opencode 1.19.6 have been tested in live sessions. In the demo, Codex CLI 0.177.4 discovered the installed skill and used it to track a download through completion in the split-pane viewer.
 
 Gemini CLI 0.74.0 installed the extension and listed the bundled skill. The installed helper passed an inline-output smoke test. A live Gemini agent turn and live Cursor integration remain unverified. The opencode plugin targets the 1.x TUI API.
+
+Native Windows Python 3.10 passed smoke tests for the viewer, inline output, concurrent task updates, and file watching. The agent interfaces themselves have not been tested on Windows.
