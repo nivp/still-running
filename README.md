@@ -4,6 +4,20 @@ Live terminal progress bars for coding agents. Follow downloads, commands that r
 
 ![Still Running terminal viewer showing a download at 56% and a completed test run](docs/media/progress-view.png)
 
+## Try it
+
+Ask your agent to do a task with measurable progress. The [bundled skill](skills/progress-band/SKILL.md) tells the agent when to show a bar and how to keep it updated. In Gemini CLI and Cursor, updates appear in the agent’s command output. For Codex CLI, start the viewer from its setup section.
+
+For downloads, try “Download this file and show me a progress bar: `<URL>`.” With a known file size, the skill lets the agent show bytes transferred and transfer speed.
+
+### Download a file
+
+![A user types a download request in Codex, then the split-pane progress viewer tracks the download through completion](docs/media/request-demo.gif)
+
+### Track a batch command
+
+![Codex verifies 24 file checksums while the viewer shows the completed count](docs/media/checksum-demo.gif)
+
 ## Installation
 
 You’ll need Python 3 on Windows, Linux, or macOS and access to this GitHub repository. Run the installation commands in your usual terminal, including PowerShell on Windows.
@@ -85,20 +99,6 @@ git clone git@github.com:nivp/still-running.git "$HOME/.cursor/plugins/local/sti
 ```
 
 Restart Cursor or start a new Cursor CLI session. The bundled skill shows progress in the agent’s command output.
-
-## Try it
-
-Ask your agent to do a task with measurable progress. The [bundled skill](skills/progress-band/SKILL.md) tells the agent when to show a bar and how to keep it updated. In Gemini CLI and Cursor, updates appear in the agent’s command output. For Codex CLI, start the viewer from its setup section.
-
-For downloads, try “Download this file and show me a progress bar: `<URL>`.” With a known file size, the skill lets the agent show bytes transferred and transfer speed.
-
-### Download a file
-
-![A user types a download request in Codex, then the split-pane progress viewer tracks the download through completion](docs/media/request-demo.gif)
-
-### Track a batch command
-
-![Codex verifies 24 file checksums while the viewer shows the completed count](docs/media/checksum-demo.gif)
 
 ## Where progress lives
 
