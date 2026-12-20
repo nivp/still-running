@@ -1,6 +1,6 @@
 {
   "name": "progress-band",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "type": "module",
   "description": "Live progress bars for long-running agent tasks: Codex CLI, Claude Code, Pi, OpenCode, Gemini CLI, and Cursor.",
   "keywords": ["pi-package"],

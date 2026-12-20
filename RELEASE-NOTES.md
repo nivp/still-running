@@ -1,5 +1,9 @@
 # Release notes
 
+## v0.2.4
+
+- Codex CLI now shows progress in the agent’s command output. After installation, ask Codex to do a task as usual.
+
 ## v0.2.3
 
 - Codex CLI, Pi, and OpenCode now keep progress per session. Sessions in the same project can reuse task IDs independently, as they already can in Claude Code.
