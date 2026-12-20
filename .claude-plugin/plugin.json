@@ -1,6 +1,6 @@
 {
     "name": "progress-band",
-    "version": "0.2.2",
+    "version": "0.2.3",
     "description": "Live progress bars above the prompt for downloads, tqdm jobs and long tasks, fed by a small helper CLI.",
     "author": { "name": "nivp" },
     "repository": "https://github.com/nivp/still-running",

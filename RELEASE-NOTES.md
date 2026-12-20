@@ -1,5 +1,10 @@
 # Release notes
 
+## v0.2.3
+
+- Codex CLI, Pi, and OpenCode now keep progress per session. Sessions in the same project can reuse task IDs independently, as they already can in Claude Code.
+- To attach the Codex viewer to a session from a separate pane, pass `--session <id>` using the ID shown by `/status`.
+
 ## v0.2.2
 
 - Claude Code gives each session its own progress bar, including sessions running in the same project. Tasks with the same ID can run independently.
