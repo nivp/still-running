@@ -16,9 +16,11 @@ Live terminal progress bars for coding agents. Follow downloads, commands that r
 
 ## Try it
 
-Ask your agent to do a task with measurable progress. The [bundled skill](skills/progress-band/SKILL.md) tells the agent when to show a bar and how to keep it updated. In Gemini CLI and Cursor, updates appear in the agent’s command output. For Codex CLI, start the viewer from its setup section.
+Ask your agent to do a task with measurable progress. The [bundled skill](skills/progress-band/SKILL.md) tells the agent when to show a bar and how to keep it updated. In Codex CLI, Gemini CLI, and Cursor, updates appear in the agent’s command output.
 
 For downloads, try “Download this file and show me a progress bar: `<URL>`.” With a known file size, the skill lets the agent show bytes transferred and transfer speed.
+
+The recordings below use the optional split-pane viewer. Current Codex installs show progress in the command output.
 
 ### Download a file
 
@@ -43,21 +45,7 @@ codex plugin marketplace add git@github.com:nivp/still-running.git
 codex plugin add still-running@still-running --json
 ```
 
-Start a new Codex session and copy its session ID from `/status`. In a second pane, run the viewer with that ID and the path printed as `installedPath` by the install command.
-
-On Linux and macOS:
-
-```sh
-"<installedPath>/bin/progress" view --session "<session-id>"
-```
-
-On Windows, run the bundled viewer through Python from PowerShell.
-
-```powershell
-py -3 '<installedPath>\bin\progress' view --session '<session-id>'
-```
-
-If your Python installation provides `python` instead of `py`, use `python '<installedPath>\bin\progress' view --session '<session-id>'`.
+Start a new Codex session and ask Codex to do a task. The bundled skill shows progress in the command output.
 
 ### Claude Code
 
@@ -116,11 +104,11 @@ The skill tells the agent how to track progress while a command runs, so the age
 
 The agent keeps the command’s usual flags, such as `pytest -q`. When a command reports percentages or counts, Still Running can show measured progress. When the total is unknown, it shows an indeterminate bar until the command finishes.
 
-Gemini CLI and Cursor show progress in command output, so the wrapper limits those live updates to roughly 10% milestones and completion.
+Codex CLI, Gemini CLI, and Cursor show progress in command output, so the wrapper limits those live updates to roughly 10% milestones and completion.
 
 ## Where progress lives
 
-Gemini CLI and Cursor stream progress in command output without creating task files. Codex CLI, Claude Code, Pi, and OpenCode keep task files per session, even when sessions share a project. Codex uses a private temporary directory, Claude Code uses the project’s `.claude/progress/`, and Pi and OpenCode use `progress/` in their agent configuration directories. Standalone helper use outside an agent defaults to `~/.progress-band`.
+Codex CLI, Gemini CLI, and Cursor stream progress in command output without creating task files. Claude Code, Pi, and OpenCode keep task files per session, even when sessions share a project. Claude Code uses the project’s `.claude/progress/`, and Pi and OpenCode use `progress/` in their agent configuration directories. Standalone helper use outside an agent defaults to `~/.progress-band`.
 
 File-backed bars expire 20 seconds after completion or failure, or after 30 minutes without an update while running. The helper prunes expired files on updates, and the standalone viewer prunes expired files in the writable directories it watches.
 

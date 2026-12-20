@@ -536,7 +536,7 @@ def install(args):
                             f"Set the helper path to this bundled copy: {helper_path}\n\n{body}\n")
                 print(f"wrote    {dst}")
         elif t != "gemini":
-            print(f"{t:<8} copy the session ID from /status and run `{helper} view --session ID` in a split pane")
+            print(f"{t:<8} start a new session to load the skill and show progress in command output")
     return 0
 
 
