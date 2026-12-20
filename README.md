@@ -120,7 +120,7 @@ Gemini CLI and Cursor show progress in command output, so the wrapper limits tho
 
 ## Where progress lives
 
-Gemini CLI and Cursor stream progress in command output without creating task files. The Codex viewer reads task files from a private per-user temporary directory. Claude Code, Pi, and OpenCode read from `progress/` in their agent configuration directories. If agent detection fails, the helper uses `~/.progress-band`.
+Gemini CLI and Cursor stream progress in command output without creating task files. The Codex viewer reads task files from a private per-user temporary directory. Claude Code keeps each session’s progress in the project’s `.claude/progress/` directory. Pi and OpenCode read from `progress/` in their agent configuration directories. If agent detection fails, the helper uses `~/.progress-band`.
 
 File-backed bars expire 20 seconds after completion or failure, or after 30 minutes without an update while running. The helper prunes expired files on updates, and the standalone viewer prunes expired files in the writable directories it watches.
 

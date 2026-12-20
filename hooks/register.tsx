@@ -11,38 +11,45 @@ const STALE_RUNNING_S = 30 * 60
 
 export const register: Register = on => {
   let timer: { cancel: () => void } | undefined
-  let last = ''
+  let activeDirectory: string | undefined
 
-  on('session.start', async ($, e, next) => {
-    const home = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
-    const config = (await $.env.get('CLAUDE_CONFIG_DIR')) || `${home}/.claude`
-    // own dir first, then the shared dir `progress` falls back to when it cannot tell the agent
+  on('classic.SessionStart', async ($, e, next) => {
+    timer?.cancel()
+    activeDirectory = undefined
+    await update($, tasks, () => [])
+    if (!/^[A-Za-z0-9_-]+$/.test(e.session_id)) return next(e)
+
     const override = await $.env.get('PROGRESS_BAND_DIR')
-    const dirs = override ? [override] : [`${config}/progress`, `${home}/.progress-band`]
+    const base = override
+      ? (/^(?:[A-Za-z]:)?[\\/]/.test(override) ? override : `${e.cwd}/${override}`)
+      : `${e.cwd}/.claude/progress`
+    const directory = `${base}/${e.session_id}`
+    const result = await $.env.set('PROGRESS_BAND_CLAUDE_DIR', directory)
+    if ('deny' in result) return next(e)
+    activeDirectory = directory
+    let last = '[]'
 
     const poll = async () => {
       const found: Task[] = []
       const nowS = (await $.clock.now()) / 1000
-      for (const dir of dirs) {
-        try {
-          const entries = await $.fs.list(dir)
-          for (const f of entries) {
-            if (f.kind !== 'file' || !f.name.endsWith('.json')) continue
-            try {
-              const t = JSON.parse(await $.fs.read(`${dir}/${f.name}`)) as Task
-              if (typeof t?.id !== 'string' || typeof t.label !== 'string' || !Number.isFinite(t.updated)) continue
-              const age = nowS - t.updated
-              if (t.status === 'running' && age > STALE_RUNNING_S) continue
-              if (t.status !== 'running' && age > DONE_LINGER_S) continue
-              found.push(t)
-            } catch {
-              // half-written or malformed file: skip until the next poll
-            }
+      try {
+        const entries = await $.fs.list(directory)
+        for (const f of entries) {
+          if (f.kind !== 'file' || !f.name.endsWith('.json')) continue
+          try {
+            const t = JSON.parse(await $.fs.read(`${directory}/${f.name}`)) as Task
+            if (typeof t?.id !== 'string' || typeof t.label !== 'string' || !Number.isFinite(t.updated)) continue
+            const age = nowS - t.updated
+            if (age > (t.status === 'running' ? STALE_RUNNING_S : DONE_LINGER_S)) continue
+            found.push(t)
+          } catch {
+            // half-written or malformed file: skip until the next poll
           }
-        } catch {
-          // directory not created yet
         }
+      } catch {
+        // directory not created yet
       }
+      if (activeDirectory !== directory) return
       found.sort((a, b) => a.id.localeCompare(b.id))
       const key = JSON.stringify(found)
       if (key !== last) {
@@ -51,12 +58,18 @@ export const register: Register = on => {
       }
     }
 
-    timer?.cancel()
     timer = $.clock.every(1000, () => {
       void poll()
     })
-    void poll()
+    await poll()
 
+    return next(e)
+  })
+
+  on('session.end', async ($, e, next) => {
+    activeDirectory = undefined
+    timer?.cancel()
+    await $.env.set('PROGRESS_BAND_CLAUDE_DIR', undefined)
     return next(e)
   })
 

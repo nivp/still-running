@@ -180,6 +180,9 @@ def detect_agent():
 @functools.lru_cache(maxsize=None)
 def state_dir(agent=None):
     """Where this agent's progress files live."""
+    scoped_claude = os.environ.get("PROGRESS_BAND_CLAUDE_DIR")
+    if scoped_claude and (agent or detect_agent()) == "claude":
+        return scoped_claude
     explicit = os.environ.get("PROGRESS_BAND_DIR")
     if explicit:
         return explicit
@@ -253,6 +256,12 @@ def prune(directory, keep=None):
 def write(i, reset=False, **kw):
     directory = state_dir()
     os.makedirs(directory, mode=0o700, exist_ok=True)
+    if directory == os.environ.get("PROGRESS_BAND_CLAUDE_DIR"):
+        try:
+            with open(os.path.join(directory, ".gitignore"), "x", encoding="utf-8") as ignore:
+                ignore.write("*\n")
+        except FileExistsError:
+            pass
     if directory == codex_state_dir():
         check_codex_state_dir(directory)
     p = path(i)
@@ -403,11 +412,12 @@ def view(once):
         mode = wintypes.DWORD()
         if kernel32.GetConsoleMode(console, ctypes.byref(mode)):
             kernel32.SetConsoleMode(console, mode.value | 0x0004)  # ENABLE_VIRTUAL_TERMINAL_PROCESSING
+    scoped_claude = os.environ.get("PROGRESS_BAND_CLAUDE_DIR")
+    explicit = scoped_claude if scoped_claude and detect_agent() == "claude" else os.environ.get("PROGRESS_BAND_DIR")
+    dirs = [explicit] if explicit else all_dirs()
     spin = 0
     try:
         while True:
-            explicit = os.environ.get("PROGRESS_BAND_DIR")
-            dirs = [explicit] if explicit else all_dirs()
             readable = []
             for directory in dirs:
                 if not os.path.isdir(directory):
