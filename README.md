@@ -43,21 +43,21 @@ codex plugin marketplace add git@github.com:nivp/still-running.git
 codex plugin add still-running@still-running --json
 ```
 
-Start a new Codex session. In a second pane, run the viewer using the path printed as `installedPath` by the install command.
+Start a new Codex session and copy its session ID from `/status`. In a second pane, run the viewer with that ID and the path printed as `installedPath` by the install command.
 
 On Linux and macOS:
 
 ```sh
-"<installedPath>/bin/progress" view
+"<installedPath>/bin/progress" view --session "<session-id>"
 ```
 
 On Windows, run the bundled viewer through Python from PowerShell.
 
 ```powershell
-py -3 '<installedPath>\bin\progress' view
+py -3 '<installedPath>\bin\progress' view --session '<session-id>'
 ```
 
-If your Python installation provides `python` instead of `py`, use `python '<installedPath>\bin\progress' view`.
+If your Python installation provides `python` instead of `py`, use `python '<installedPath>\bin\progress' view --session '<session-id>'`.
 
 ### Claude Code
 
@@ -120,7 +120,7 @@ Gemini CLI and Cursor show progress in command output, so the wrapper limits tho
 
 ## Where progress lives
 
-Gemini CLI and Cursor stream progress in command output without creating task files. The Codex viewer reads task files from a private per-user temporary directory. Claude Code keeps each session’s progress in the project’s `.claude/progress/` directory. Pi and OpenCode read from `progress/` in their agent configuration directories. If agent detection fails, the helper uses `~/.progress-band`.
+Gemini CLI and Cursor stream progress in command output without creating task files. Codex CLI, Claude Code, Pi, and OpenCode keep task files per session, even when sessions share a project. Codex uses a private temporary directory, Claude Code uses the project’s `.claude/progress/`, and Pi and OpenCode use `progress/` in their agent configuration directories. Standalone helper use outside an agent defaults to `~/.progress-band`.
 
 File-backed bars expire 20 seconds after completion or failure, or after 30 minutes without an update while running. The helper prunes expired files on updates, and the standalone viewer prunes expired files in the writable directories it watches.
 

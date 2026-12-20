@@ -5,7 +5,7 @@
 import type { TuiPlugin, TuiPluginModule } from "@opencode-ai/plugin/tui"
 import { createSignal, For, Show } from "solid-js"
 import fs from "node:fs"
-import os from "node:os"
+import { sessionDirectory } from "./session.ts"
 import path from "node:path"
 
 type Task = {
@@ -23,31 +23,25 @@ const DONE_LINGER_S = 20
 const STALE_RUNNING_S = 30 * 60
 const BAR_WIDTH = 24
 
-const configHome = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config")
-const stateDir = process.env.PROGRESS_BAND_DIR
-const DIRS = stateDir ? [stateDir] : [path.join(configHome, "opencode", "progress"), path.join(os.homedir(), ".progress-band")]
-
-function load(): Task[] {
+function load(dir: string): Task[] {
   const now = Date.now() / 1000
   const found: Task[] = []
-  for (const dir of DIRS) {
-    let names: string[] = []
+  let names: string[]
+  try {
+    names = fs.readdirSync(dir)
+  } catch {
+    return []
+  }
+  for (const n of names) {
+    if (!n.endsWith(".json")) continue
     try {
-      names = fs.readdirSync(dir)
+      const t = JSON.parse(fs.readFileSync(path.join(dir, n), "utf8")) as Task
+      if (typeof t?.id !== "string" || typeof t.label !== "string" || !Number.isFinite(t.updated)) continue
+      const age = now - t.updated
+      if (t.status === "running" ? age > STALE_RUNNING_S : age > DONE_LINGER_S) continue
+      found.push(t)
     } catch {
-      continue
-    }
-    for (const n of names) {
-      if (!n.endsWith(".json")) continue
-      try {
-        const t = JSON.parse(fs.readFileSync(path.join(dir, n), "utf8")) as Task
-        if (typeof t?.id !== "string" || typeof t.label !== "string" || !Number.isFinite(t.updated)) continue
-        const age = now - t.updated
-        if (t.status === "running" ? age > STALE_RUNNING_S : age > DONE_LINGER_S) continue
-        found.push(t)
-      } catch {
-        // half-written file: skip until the next poll
-      }
+      // half-written file: skip until the next poll
     }
   }
   return found.sort((a, b) => a.id.localeCompare(b.id))
@@ -67,12 +61,20 @@ function bar(t: Task, tick: number): string {
 }
 
 const tui: TuiPlugin = async (api) => {
-  const [tasks, setTasks] = createSignal<Task[]>(load())
+  const [snapshot, setSnapshot] = createSignal<{ directory?: string; tasks: Task[] }>({ tasks: [] })
   const [tick, setTick] = createSignal(0)
-  const timer = setInterval(() => {
-    setTasks(load())
+  const directory = () => {
+    const route = api.route.current
+    return route.name === "session" ? sessionDirectory(route.params?.sessionID) : undefined
+  }
+  const tasks = () => snapshot().directory === directory() ? snapshot().tasks : []
+  const refresh = () => {
+    const active = directory()
+    setSnapshot({ directory: active, tasks: active ? load(active) : [] })
     setTick((n) => n + 1)
-  }, 1000)
+  }
+  const timer = setInterval(refresh, 1000)
+  refresh()
   api.lifecycle.onDispose(() => clearInterval(timer))
 
   const view = () => (
@@ -94,7 +96,6 @@ const tui: TuiPlugin = async (api) => {
     </Show>
   )
 
-  // app_bottom is shown on every screen (home and sessions), so one slot covers both.
   api.slots.register({ slots: { app_bottom: view } })
 }
 

@@ -12,12 +12,11 @@ Prefix set, done, fail, watch, or run with --inline to print progress in the cur
   progress run ID LABEL [--quiet] [--log FILE] -- CMD...   track progress and preserve the exit code
                                                            with --quiet, save output to a temporary log
                                                            with --log, choose the log path yourself
-  progress view [--once]                                   live bars in this terminal (all agents); run it in a
-                                                           split pane for harnesses with no native renderer
+  progress view [--once] [--session ID]                    view the current state directory or a Codex session
   progress where                                           show the detected agent and state directory
   progress install [AGENT...|all] [--project]              link skill/renderer/helper into each agent's folders
 
-Env: PROGRESS_BAND_AGENT=<name> forces the agent, PROGRESS_BAND_DIR=<dir> forces the directory.
+Env: PROGRESS_BAND_AGENT=<name> forces the agent, PROGRESS_BAND_DIR=<dir> sets the base directory.
 """
 import functools
 import json
@@ -171,6 +170,9 @@ def detect_agent():
         hit = _agent_of(names)
         if hit:
             return hit
+    for name in ("claude", "pi", "opencode"):
+        if os.environ.get(f"PROGRESS_BAND_{name.upper()}_DIR"):
+            return name
     for name, (_, _, envs) in AGENTS.items():
         if any(os.environ.get(e) for e in envs):
             return name
@@ -180,16 +182,24 @@ def detect_agent():
 @functools.lru_cache(maxsize=None)
 def state_dir(agent=None):
     """Where this agent's progress files live."""
-    scoped_claude = os.environ.get("PROGRESS_BAND_CLAUDE_DIR")
-    if scoped_claude and (agent or detect_agent()) == "claude":
-        return scoped_claude
-    explicit = os.environ.get("PROGRESS_BAND_DIR")
-    if explicit:
-        return explicit
     agent = agent or detect_agent()
+    if agent in ("claude", "pi", "opencode"):
+        scoped = os.environ.get(f"PROGRESS_BAND_{agent.upper()}_DIR")
+        if scoped:
+            return scoped
     if agent == "codex":
-        return codex_state_dir()
-    return os.path.join(AGENTS[agent][0](), "progress") if agent else SHARED
+        return codex_session_dir(os.environ.get("CODEX_THREAD_ID") or None)
+    explicit = os.environ.get("PROGRESS_BAND_DIR")
+    return explicit or (os.path.join(AGENTS[agent][0](), "progress") if agent else SHARED)
+
+
+def codex_session_dir(session):
+    base = os.environ.get("PROGRESS_BAND_DIR") or codex_state_dir()
+    if session is None:
+        return base
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", session):
+        raise ValueError("invalid Codex session ID")
+    return os.path.join(base, f"session-{session}")
 
 
 def codex_state_dir():
@@ -198,10 +208,6 @@ def codex_state_dir():
         local = os.environ.get("LOCALAPPDATA") or os.path.join(HOME, "AppData", "Local")
         return os.path.join(local, "Temp", "still-running-codex")
     return os.path.join(tempfile.gettempdir(), f"still-running-codex-{os.getuid()}")
-
-
-def all_dirs():
-    return [codex_state_dir(), *(os.path.join(c(), "progress") for c, _, _ in AGENTS.values()), SHARED]
 
 
 def path(i):
@@ -224,8 +230,21 @@ def check_codex_state_dir(directory):
     if WINDOWS:
         if not stat.S_ISDIR(info.st_mode) or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
             raise PermissionError(f"Codex state directory must be a local directory: {directory}")
-    elif os.path.islink(directory) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+    elif not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise PermissionError(f"Codex state directory must be private and owned by you: {directory}")
+
+
+def prepare_state_directory(directory, create=False):
+    base = codex_state_dir()
+    private = directory == base or os.path.dirname(directory) == base
+    if private:
+        if create:
+            os.makedirs(base, mode=0o700, exist_ok=True)
+        check_codex_state_dir(base)
+    if create:
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+    if private and directory != base:
+        check_codex_state_dir(directory)
 
 
 def expired(task, now):
@@ -255,15 +274,13 @@ def prune(directory, keep=None):
 
 def write(i, reset=False, **kw):
     directory = state_dir()
-    os.makedirs(directory, mode=0o700, exist_ok=True)
+    prepare_state_directory(directory, create=True)
     if directory == os.environ.get("PROGRESS_BAND_CLAUDE_DIR"):
         try:
             with open(os.path.join(directory, ".gitignore"), "x", encoding="utf-8") as ignore:
                 ignore.write("*\n")
         except FileExistsError:
             pass
-    if directory == codex_state_dir():
-        check_codex_state_dir(directory)
     p = path(i)
     with state_lock(directory):
         prune(directory, keep=p)
@@ -345,34 +362,33 @@ def opt(args, name):
         return v
 
 
-def load_tasks(dirs):
-    """Visible tasks across dirs: running ones not stale, finished ones still lingering."""
+def load_tasks(directory):
+    """Load tasks still within their visibility window."""
     now, found, seen = time.time(), [], set()
-    for d in dirs:
-        try:
-            names = os.listdir(d)
-        except OSError:
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        return []
+    for n in names:
+        if not n.endswith(".json"):
             continue
-        for n in names:
-            if not n.endswith(".json"):
+        try:
+            with open(os.path.join(directory, n)) as f:
+                t = json.load(f)
+            task_id = t["id"]
+            if (not isinstance(task_id, str) or not isinstance(t.get("label", task_id), str)
+                    or t.get("status") not in ("running", "done", "failed")
+                    or any(t.get(key) is not None and not isinstance(t[key], expected)
+                           for key, expected in (("value", (int, float)), ("max", (int, float)),
+                                                 ("valueText", str)))):
                 continue
-            try:
-                with open(os.path.join(d, n)) as f:
-                    t = json.load(f)
-                task_id = t["id"]
-                if (not isinstance(task_id, str) or not isinstance(t.get("label", task_id), str)
-                        or t.get("status") not in ("running", "done", "failed")
-                        or any(t.get(key) is not None and not isinstance(t[key], expected)
-                               for key, expected in (("value", (int, float)), ("max", (int, float)),
-                                                     ("valueText", str)))):
-                    continue
-                if expired(t, now):
-                    continue
-            except (OSError, ValueError, KeyError, TypeError):
-                continue  # half-written or malformed
-            if (d, task_id) not in seen:
-                seen.add((d, task_id))
-                found.append(t)
+            if expired(t, now):
+                continue
+        except (OSError, ValueError, KeyError, TypeError):
+            continue  # half-written or malformed
+        if task_id not in seen:
+            seen.add(task_id)
+            found.append(t)
     return sorted(found, key=lambda t: t["id"])
 
 
@@ -406,31 +422,25 @@ def render(tasks, width, spin, colorize=True):
     return lines
 
 
-def view(once):
+def view(once, session):
     if WINDOWS and sys.stdout.isatty():
         console = msvcrt.get_osfhandle(sys.stdout.fileno())
         mode = wintypes.DWORD()
         if kernel32.GetConsoleMode(console, ctypes.byref(mode)):
             kernel32.SetConsoleMode(console, mode.value | 0x0004)  # ENABLE_VIRTUAL_TERMINAL_PROCESSING
-    scoped_claude = os.environ.get("PROGRESS_BAND_CLAUDE_DIR")
-    explicit = scoped_claude if scoped_claude and detect_agent() == "claude" else os.environ.get("PROGRESS_BAND_DIR")
-    dirs = [explicit] if explicit else all_dirs()
+    directory = codex_session_dir(session) if session is not None else state_dir()
     spin = 0
     try:
         while True:
-            readable = []
-            for directory in dirs:
-                if not os.path.isdir(directory):
-                    continue
+            tasks = []
+            if os.path.isdir(directory):
+                prepare_state_directory(directory)
                 try:
-                    if directory == codex_state_dir():
-                        check_codex_state_dir(directory)
-                    readable.append(directory)
                     with state_lock(directory):
                         prune(directory)
                 except OSError:
                     pass  # the viewer can still display read-only state
-            tasks = load_tasks(readable)
+                tasks = load_tasks(directory)
             lines = render(tasks, shutil.get_terminal_size((80, 24)).columns, spin) or ["\x1b[2mno active tasks\x1b[0m"]
             if once:
                 print("\n".join(lines))
@@ -455,14 +465,13 @@ def _link(src, dst):
     print(f"linked   {dst} -> {src}")
 
 
-def _enable_opencode_tui(cfg, entry):
-    """opencode 1.x loads TUI plugins listed in <config>/tui.json under "plugin", by absolute path."""
-    p = os.path.join(cfg, "tui.json")
+def _enable_opencode_plugin(cfg, config, entry):
+    p = os.path.join(cfg, config)
     try:
         with open(p, encoding="utf-8-sig") as f:
             data = json.load(f)
     except FileNotFoundError:
-        data = {"$schema": "https://opencode.ai/tui.json"}
+        data = {}
     except ValueError:
         print(f"SKIPPED  {p} is not plain JSON; add \"{entry}\" to its \"plugin\" array yourself")
         return
@@ -507,7 +516,9 @@ def install(args):
             _link(os.path.join(ROOT, "pi", "extensions", "progress-band.ts"),
                   os.path.join(cfg, "extensions", "progress-band.ts"))
         elif t == "opencode":
-            _enable_opencode_tui(cfg, os.path.join(ROOT, "opencode", "plugins", "progress-band", "tui.tsx"))
+            plugin = os.path.join(ROOT, "opencode", "plugins", "progress-band")
+            _enable_opencode_plugin(cfg, "opencode.json", os.path.join(plugin, "server.ts"))
+            _enable_opencode_plugin(cfg, "tui.json", os.path.join(plugin, "tui.tsx"))
         elif t == "cursor" and not project:
             print(f"cursor   run `{helper} install cursor --project` from the project directory")
         elif t == "cursor":
@@ -525,7 +536,7 @@ def install(args):
                             f"Set the helper path to this bundled copy: {helper_path}\n\n{body}\n")
                 print(f"wrote    {dst}")
         elif t != "gemini":
-            print(f"{t:<8} run `{helper} view` in a split pane or tmux window")
+            print(f"{t:<8} copy the session ID from /status and run `{helper} view --session ID` in a split pane")
     return 0
 
 
@@ -593,7 +604,11 @@ def main():
         if not a or a[0] not in ("set", "done", "fail", "watch", "run"):
             raise ValueError("--inline requires set, done, fail, watch, or run")
     if a and a[0] == "view":
-        return view("--once" in a)
+        options = a[1:]
+        session = opt(options, "--session")
+        if options not in ([], ["--once"]):
+            raise ValueError("use view [--once] [--session ID]")
+        return view(bool(options), session)
     if a and a[0] == "install":
         return install(a[1:])
     if a and a[0] == "where":
@@ -648,8 +663,7 @@ def main():
     elif cmd == "rm":
         try:
             directory = state_dir()
-            if directory == codex_state_dir():
-                check_codex_state_dir(directory)
+            prepare_state_directory(directory)
             with state_lock(directory):
                 os.remove(path(i))
         except FileNotFoundError:
