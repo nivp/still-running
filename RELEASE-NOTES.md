@@ -1,5 +1,10 @@
 # Release notes
 
+## v0.2.2
+
+- Claude Code gives each session its own progress bar, including sessions running in the same project. Tasks with the same ID can run independently.
+- Claude Code stores progress under the project’s `.claude/progress/` directory and switches to a fresh session’s progress after `/clear`.
+
 ## v0.2.1
 
 - Added opt-in quiet mode for agent-run commands. Still Running keeps the bar visible, saves full output to a temporary log, and reports the exit status, log path, and a short excerpt on failure.
